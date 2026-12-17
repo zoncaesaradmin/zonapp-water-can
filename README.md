@@ -1,1 +1,65 @@
-# zonapp-water-can
+# Water Can
+
+Water Can is one Zonapp with a customer screen and a provider screen. Customers
+choose a delivery Zonity and a supplier, add a water variant to the platform
+cart, and finish the order in the shared checkout. Providers edit Water Can menu
+variants and prices, publish variants, and fulfill Water Can orders. Coverage
+and offering participation are managed in the existing platform workspaces.
+
+The app's browser calls the existing platform APIs using each audience's
+same-origin session. The platform owns provider roles, geographic eligibility,
+menus, cart drafts, purchases, and order status. The app workload serves the
+screens and their scoped workspace endpoint.
+
+## Develop with the public kit
+
+Install Go 1.26 and Node.js 22 or later. Unpack the Zonapp kit next to this
+repository, or set `KIT` to its directory when running Make.
+
+In one terminal, from this repository:
+
+```sh
+make test
+ZONAPP_LOCAL_FIXTURE=1 ZONAPP_LISTEN_ADDR=127.0.0.1:8081 go run .
+```
+
+In a second terminal:
+
+```sh
+node ../zonapp-kit-v1/kit.mjs run app.json 8081 8082
+```
+
+For the local demo, use the same browser profile:
+
+1. Open [the fixture customer screen](http://127.0.0.1:8082/app/mini-apps/water-can/?fixture=1)
+   and click **Sign in as fixture customer**. Add a refill and place a fixture
+   order from **Open fixture cart**.
+2. Open [the fixture provider screen](http://127.0.0.1:8082/provider/mini-apps/water-can/?fixture=1)
+   and click **Sign in as fixture provider**. The order is visible in the queue.
+   Accept it and complete delivery. Use **Add Water Can item** to try editing
+   the fixture menu.
+
+The kit switches audience when you sign in to the other screen. Fixture data
+is stored in the test browser profile. On the appliance, **Open platform cart**
+goes to the shared platform checkout.
+
+## Package and run on the appliance
+
+With a Linux Podman engine, run `make package TARGET_ARCH=amd64`. Use the
+architecture requested by the release team. Give the matching OCI archive,
+OpenAPI, and release descriptor from `release/<architecture>/` to the release
+team for inclusion in a signed application bundle.
+
+1. Enable Water Can for external providers in the operator catalog. Sign in as
+   a provider admin, request participation, and turn on coverage for the test
+   Zonity in **Zonities we serve**.
+2. Open **Water Can** under **Mini apps** in the provider workspace. Set up and
+   publish a variant.
+3. Sign in as an active member of that Zonity. Open Water Can from **Offerings**
+   or **Mini apps**, add an item, and finish checkout in the platform cart.
+4. Accept and complete the order in the provider app. Check the resulting
+   order and status in the customer workspace's **Activity**.
+
+- Customer screen `/app/mini-apps/water-can/`
+- Provider screen `/provider/mini-apps/water-can/`
+- App-specific API contract [openapi.json](openapi.json)

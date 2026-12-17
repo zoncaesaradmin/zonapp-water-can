@@ -1,0 +1,48 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "Water Can", "version": "0.1.0" },
+  "paths": {
+    "/api/customer/v1/applications/water-can/workspace": {
+      "get": {
+        "operationId": "getCustomerWaterCanWorkspace",
+        "security": [{ "customerSession": [] }],
+        "responses": {
+          "200": { "$ref": "#/components/responses/Workspace" },
+          "401": { "description": "Customer session required by ingress." },
+          "403": { "description": "The request has no verified customer audience." }
+        }
+      }
+    },
+    "/api/provider/v1/applications/water-can/workspace": {
+      "get": {
+        "operationId": "getProviderWaterCanWorkspace",
+        "security": [{ "providerSession": [] }],
+        "responses": {
+          "200": { "$ref": "#/components/responses/Workspace" },
+          "401": { "description": "Provider session required by ingress." },
+          "403": { "description": "The request has no verified provider audience." }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "customerSession": { "type": "apiKey", "in": "cookie", "name": "__Host-app_session" },
+      "providerSession": { "type": "apiKey", "in": "cookie", "name": "__Host-provider_session" }
+    },
+    "responses": {
+      "Workspace": {
+        "description": "Active Water Can offering and local fixture mode.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": ["offering_slug", "fixture"],
+              "properties": { "offering_slug": { "const": "water-can" }, "fixture": { "type": "boolean" } }
+            }
+          }
+        }
+      }
+    }
+  }
+}

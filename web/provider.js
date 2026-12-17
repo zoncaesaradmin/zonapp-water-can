@@ -1,0 +1,252 @@
+import { action, announce, element, field, link, money, option, request, run, url } from "./workspace.js";
+
+const providerContext = "/api/provider/v1/provider/me";
+const commerce = "/api/provider/v1/offering";
+const labels = {
+  submitted: "Submitted", acknowledged: "Acknowledged", accepted: "Accepted",
+  fulfilled: "Completed", declined: "Declined", cancelled: "Cancelled"
+};
+const transitions = {
+  submitted: [["Accept order", "accepted"], ["Decline order", "declined"]],
+  acknowledged: [["Accept order", "accepted"], ["Decline order", "declined"]],
+  accepted: [["Complete delivery", "fulfilled"], ["Cancel order", "cancelled"]]
+};
+
+export async function providerScreen(content, offering) {
+  const context = await request(providerContext);
+  const providers = context.providers.filter(provider => provider.active && provider.provider_type === "external");
+  if (!providers.length) {
+    content.append(element("p", "Water Can is available to external providers."), link("Open provider profile", "/provider/profile"));
+    return;
+  }
+  const selector = element("div", undefined, { className: "panel" });
+  const business = field(selector, "Business", "select");
+  option(business, "", "Choose a business");
+  for (const provider of providers) option(business, provider.id, provider.name);
+  const preferred = new URLSearchParams(location.search).get("provider_id");
+  business.value = providers.find(provider => provider.id === preferred)?.id ?? (providers.length === 1 ? providers[0].id : "");
+  const navigation = element("nav", undefined, { className: "actions", ariaLabel: "Provider setup" });
+  navigation.append(link("Offering access", "/provider/offerings"), link("Zonities we serve", "/provider/zonities"));
+  selector.append(navigation);
+  const area = element("div");
+  content.append(selector, area);
+  async function changeBusiness() {
+    area.replaceChildren();
+    if (!business.value) return;
+    const panel = element("div");
+    area.append(panel);
+    const id = business.value;
+    const verified = await request(url(providerContext, { provider_id: id }));
+    if (verified.selected_provider_id !== id || !verified.providers.some(provider => provider.id === id && provider.active && provider.provider_type === "external")) {
+      throw new Error("The selected business is no longer available.");
+    }
+    await businessWorkspace(panel, id, offering, verified.role);
+  }
+  business.onchange = () => run(null, changeBusiness);
+  await changeBusiness();
+}
+
+async function businessWorkspace(panel, provider, offering, role) {
+  const canManage = role === "provider-admin";
+  const canFulfill = canManage || role === "provider-operator";
+  const query = { provider_id: provider, offering_slug: offering };
+  const menu = element("section", undefined, { ariaLabel: "Water Can menu management" });
+  const orders = element("section", undefined, { ariaLabel: "Water Can orders" });
+  panel.append(menu, orders);
+  await Promise.all([
+    canManage ? providerMenu(menu, query) : showMenuAccess(menu),
+    providerOrders(orders, query, canFulfill)
+  ]);
+}
+
+function currencyScale(currency) {
+  return 10 ** new Intl.NumberFormat("en-IN", { style: "currency", currency }).resolvedOptions().maximumFractionDigits;
+}
+
+function variantPayload({ item, variant, price, currency }) {
+  const code = currency.value.toUpperCase();
+  const amount = Number(price.value) * currencyScale(code);
+  const minor = Math.round(amount);
+  if (minor > 1000000000 || Math.abs(minor - amount) > 0.000001) {
+    throw new Error(`Enter a valid ${code} price for ${variant.value.trim()}.`);
+  }
+  return {
+    ...(item ? { id: item.id, version: item.version } : {}),
+    name: variant.value.trim(), price_minor: minor, currency: code
+  };
+}
+
+function showMenuAccess(panel) {
+  panel.append(element("p", "A provider administrator can edit and publish the menu."));
+}
+
+async function providerMenu(target, query) {
+  const header = element("h2", "Menu");
+  const shortcuts = element("div", undefined, { className: "actions" });
+  const editor = element("div");
+  const list = element("div");
+  let items = [];
+  target.append(header, shortcuts, editor, list);
+  const add = action("Add Water Can item", async () => editItem());
+  shortcuts.append(add);
+
+  async function load() {
+    let cursor = "";
+    const rows = [];
+    do {
+      const page = await request(url(commerce + "/menu-items", { ...query, cursor }));
+      rows.push(...page.items);
+      cursor = page.next_cursor;
+    } while (cursor);
+    items = rows;
+    render();
+  }
+
+  function render() {
+    list.replaceChildren();
+    const products = new Map();
+    for (const item of items) {
+      if (!products.has(item.product_id)) products.set(item.product_id, []);
+      products.get(item.product_id).push(item);
+    }
+    if (!products.size) list.append(element("p", "No Water Can menu items yet."));
+    for (const variants of products.values()) {
+      const [product] = variants;
+      const card = element("article");
+      card.append(element("h3", product.name));
+      if (product.description) card.append(element("p", product.description));
+      card.append(action("Edit item", async () => editItem(variants)));
+      for (const item of variants) {
+        const row = element("div", undefined, { className: "line" });
+        row.append(element("div", `${item.variant} · ${money(item.price_minor, item.currency)} · ${item.published ? "Published" : "Draft"}`));
+        const publish = action(item.published ? "Unpublish" : "Publish", async () => {
+          const { id, product_id, version, name, description, variant, price_minor, currency, zonities } = item;
+          const saved = await request(commerce + "/menu-items", "POST", {
+            ...query, id, product_id, version, name, description, variant, price_minor, currency, zonities, published: !item.published
+          });
+          items = items.map(row => row.id === saved.id ? saved : row);
+          render();
+          announce(saved.published ? "Variant published." : "Variant unpublished.");
+        });
+        publish.setAttribute("aria-label", `${item.published ? "Unpublish" : "Publish"} ${item.name} ${item.variant}`);
+        row.append(publish);
+        card.append(row);
+      }
+      list.append(card);
+    }
+  }
+
+  function editItem(current = []) {
+    const initial = current[0];
+    const form = element("form");
+    const creationID = initial ? "" : [...crypto.getRandomValues(new Uint8Array(16))].map(byte => byte.toString(16).padStart(2, "0")).join("");
+    form.append(element("h3", initial ? "Edit Water Can item" : "Add Water Can item"));
+    const name = field(form, "Item name", "input", { required: true, maxLength: 160, value: initial?.name ?? "" });
+    const description = field(form, "Description", "textarea", { maxLength: 2000, value: initial?.description ?? "" });
+    const fieldset = element("fieldset", undefined, { className: "variants" });
+    fieldset.append(element("legend", "Variants"));
+    const variants = [];
+    function addVariant(item) {
+      const number = variants.length + 1;
+      const row = element("div", undefined, { className: "variant-fields" });
+      const variant = field(row, `Variant ${number} name`, "input", { required: true, maxLength: 80, value: item?.variant ?? "" });
+      const price = field(row, `Variant ${number} price`, "input", {
+        type: "number", required: true, step: "any", min: "0", value: item ? item.price_minor / currencyScale(item.currency) : ""
+      });
+      const currency = field(row, `Variant ${number} currency`, "input", {
+        required: true, pattern: "[A-Za-z]{3}", maxLength: 3, value: item?.currency ?? "INR"
+      });
+      variants.push({ item, variant, price, currency });
+      fieldset.append(row);
+      if (!item && variants.length > 1) variant.focus();
+    }
+    if (current.length) current.forEach(addVariant);
+    else addVariant();
+    const controls = element("div", undefined, { className: "actions" });
+    const save = element("button", "Save menu item", { type: "submit" });
+    controls.append(save, action("Add variant", async () => addVariant()), action("Cancel", async () => {
+      editor.replaceChildren();
+      add.focus();
+    }));
+    form.append(fieldset, controls);
+    editor.replaceChildren(form);
+    name.focus();
+    form.onsubmit = event => {
+      event.preventDefault();
+      run(save, async () => {
+        const saved = await request(commerce + "/menu-products", "POST", {
+          ...query, ...(initial ? { product_id: initial.product_id } : { creation_id: creationID }),
+          name: name.value.trim(), description: description.value.trim(),
+          variants: variants.map(variantPayload)
+        });
+        items = [...items.filter(row => row.product_id !== saved.items[0].product_id), ...saved.items];
+        editor.replaceChildren();
+        render();
+        announce("Menu item saved.");
+        add.focus();
+      });
+    };
+  }
+
+  try {
+    await load();
+  } catch (error) {
+    add.hidden = true;
+    list.append(element("p", error.status === 404 ? "Enable Water Can access for this business to edit its menu." : error.message),
+      action("Retry menu", async () => { await load(); add.hidden = false; }));
+  }
+}
+
+async function providerOrders(target, query, canFulfill) {
+  target.append(element("h2", "Water Can orders"));
+  if (!canFulfill) target.append(element("p", "A provider administrator or operator can update order status."));
+  const status = field(target, "Order status", "select");
+  option(status, "", "All statuses");
+  for (const [key, name] of Object.entries(labels)) option(status, key, name);
+  const list = element("div");
+  const navigation = element("div", undefined, { className: "actions" });
+  target.append(list, navigation);
+  let sequence = 0;
+  async function load(cursor = "") {
+    const own = ++sequence;
+    let page;
+    try {
+      page = await request(url(commerce + "/work", { ...query, status: status.value, cursor }));
+    } catch (error) {
+      if (own !== sequence) return;
+      if (!cursor) list.replaceChildren();
+      navigation.replaceChildren(action("Retry orders", () => load(cursor)));
+      list.append(element("p", error.message));
+      return;
+    }
+    if (own !== sequence) return;
+    if (!cursor) list.replaceChildren();
+    if (!page.orders.length && !cursor) list.append(element("p", "No Water Can orders match this view."));
+    for (const order of page.orders) {
+      const card = element("article");
+      const receipt = order.purchase_id || order.id;
+      card.append(element("h3", `Order ${receipt.slice(-8)}`), element("p", labels[order.status] ?? order.status),
+        element("strong", money(order.total_minor, order.currency)));
+      if (order.fulfillment_details) card.append(element("p", order.fulfillment_details));
+      const lines = element("ul");
+      for (const line of order.lines) lines.append(element("li", `${line.quantity} × ${line.offering_name}`));
+      card.append(lines);
+      const controls = element("div", undefined, { className: "actions" });
+      for (const [name, next] of (canFulfill ? transitions[order.status] : undefined) ?? []) {
+        controls.append(action(name, async () => {
+          await request(commerce + "/work", "PATCH", {
+            provider_id: query.provider_id, order_id: order.id, status: order.status, next_status: next
+          });
+          await load();
+          announce(`Order status saved: ${labels[next]}.`);
+        }));
+      }
+      card.append(controls);
+      list.append(card);
+    }
+    navigation.replaceChildren(action("Refresh orders", () => load()));
+    if (page.next_cursor) navigation.append(action("More orders", () => load(page.next_cursor)));
+  }
+  status.onchange = () => run(null, () => load());
+  await load();
+}
