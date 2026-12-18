@@ -3,14 +3,14 @@ package main
 import (
 	"embed"
 	"encoding/json"
-	"io"
 	"io/fs"
 	"log"
-	"log/slog"
 	"net"
 	"net/http"
 	"os"
 	"time"
+
+	"miniapp/sdk"
 )
 
 //go:embed web/*
@@ -19,20 +19,13 @@ var assets embed.FS
 const offering = "water-can"
 
 func main() {
-	output := io.Writer(os.Stdout)
-	if path := os.Getenv("ZON_APP_LOG_PATH"); path != "" {
-		file, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0644)
-		if err != nil {
-			log.Fatal("cannot open Water Can application log")
-		}
-		defer file.Close()
-		output = io.MultiWriter(file, output)
+	logger, closeLog, err := sdk.OpenLogger(os.Getenv("ZON_APP_LOG_PATH"))
+	if err != nil {
+		log.Fatal("cannot open Water Can application log")
 	}
-	logger := slog.New(slog.NewJSONHandler(output, nil))
+	defer closeLog()
+
 	addr := os.Getenv("ZONAPP_LISTEN_ADDR")
-	if addr == "" {
-		addr = ":8080"
-	}
 	fixture := os.Getenv("ZONAPP_LOCAL_FIXTURE") == "1"
 	if fixture {
 		host, _, err := net.SplitHostPort(addr)
@@ -41,11 +34,10 @@ func main() {
 			os.Exit(1)
 		}
 	}
-	server := &http.Server{
-		Addr: addr, Handler: routes(fixture), ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout: 10 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: time.Minute,
-	}
-	logger.Info("water_can_listening", "address", addr)
+	server := sdk.NewServer(addr, routes(fixture))
+	server.ReadTimeout = 10 * time.Second
+	server.WriteTimeout = 20 * time.Second
+	logger.Info("water_can_listening", "address", server.Addr)
 	if err := server.ListenAndServe(); err != nil {
 		logger.Error("water_can_stopped", "error", err)
 		os.Exit(1)
@@ -58,14 +50,14 @@ func routes(fixture bool) http.Handler {
 	if err != nil {
 		panic(err)
 	}
-	for audience, workspace := range map[string]string{"customer": "/app", "provider": "/provider"} {
+	for audience, workspace := range map[sdk.Audience]string{sdk.Customer: "/app", sdk.Provider: "/provider"} {
 		prefix := workspace + "/mini-apps/" + offering + "/"
 		mux.Handle("GET "+prefix, http.StripPrefix(prefix, http.FileServer(http.FS(web))))
-		api := "/api/" + audience + "/v1/applications/" + offering + "/"
+		api := "/api/" + string(audience) + "/v1/applications/" + offering + "/"
 		mux.HandleFunc("GET "+api+"workspace", func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Cache-Control", "private, no-store")
-			if !authenticated(r, audience) {
-				http.Error(w, "Water Can requires the "+audience+" session.", http.StatusForbidden)
+			if _, ok := sdk.PrincipalFromRequest(r, audience); !ok {
+				http.Error(w, "Water Can requires the "+string(audience)+" session.", http.StatusForbidden)
 				return
 			}
 			reply(w, map[string]any{"offering_slug": offering, "fixture": fixture})
@@ -78,24 +70,12 @@ func routes(fixture bool) http.Handler {
 			})
 		}
 	}
-	for _, path := range []string{"/health/live", "/health/ready"} {
-		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, _ *http.Request) {
-			w.WriteHeader(http.StatusOK)
-		})
-	}
+	sdk.RegisterHealth(mux, nil)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		mux.ServeHTTP(w, r)
 	})
-}
-
-func authenticated(r *http.Request, audience string) bool {
-	return r.Header.Get("X-Appliance-Auth-Audience") == audience &&
-		r.Header.Get("X-Appliance-Auth-Domain") == "application" &&
-		r.Header.Get("X-Appliance-Auth-Method") == "mobile_otp" &&
-		r.Header.Get("X-Appliance-Operator-Account-ID") != "" &&
-		r.Header.Get("X-Appliance-Operator-User-ID") != ""
 }
 
 func reply(w http.ResponseWriter, payload any) {

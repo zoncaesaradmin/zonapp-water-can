@@ -13,8 +13,14 @@ screens and their scoped workspace endpoint.
 
 ## Develop with the public kit
 
-Install Go 1.26 and Node.js 22 or later. Unpack the Zonapp kit next to this
-repository, or set `KIT` to its directory when running Make.
+Install Go 1.26 and Node.js 22 or later. Download
+[Zonapp Kit 1.0.2](https://zonity.in/downloads/zonapp-kit/1.0.2/zonapp-kit-v1.tar.gz)
+and its [SHA-256 checksum](https://zonity.in/downloads/zonapp-kit/1.0.2/zonapp-kit-v1.tar.gz.sha256).
+Run `shasum -a 256 -c zonapp-kit-v1.tar.gz.sha256` before unpacking it. Place the
+extracted `zonapp-kit-v1` directory next to this repository, or set `KIT` to
+its location when running Make and use that location for the fixture command.
+The app compiles the kit's `miniapp/sdk` source from the checked-in `miniapp-sdk/`
+directory.
 
 In one terminal, from this repository:
 
