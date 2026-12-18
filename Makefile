@@ -1,5 +1,4 @@
 KIT ?= ../zonapp-kit-v1
-TARGET_ARCH ?= amd64
 APP_ID := water-can
 APP_UID := 12004
 IMAGE := registry.local/mini-app-$(APP_ID):bundled
@@ -13,7 +12,9 @@ test:
 	for script in web/*.js fixture.mjs; do node --check "$$script" || exit; done
 	node "$(KIT)/kit.mjs" validate app.json openapi.json
 
-package: test
+package:
+	@case "$(TARGET_ARCH)" in amd64|arm64) ;; *) echo "Set TARGET_ARCH=amd64 or TARGET_ARCH=arm64" >&2; exit 2 ;; esac
+	$(MAKE) test
 	mkdir -p "$(SUBMISSION)"
 	test ! -e "$(SUBMISSION)/$(APP_ID).release.json"
 	CGO_ENABLED=0 GOOS=linux GOARCH="$(TARGET_ARCH)" go build -trimpath -o app .

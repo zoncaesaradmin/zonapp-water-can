@@ -45,8 +45,7 @@ goes to the shared platform checkout.
 
 ## Package and run on the appliance
 
-With a Linux Podman engine, run `make package TARGET_ARCH=amd64`. Use the
-architecture requested by the release team. Give the matching OCI archive,
+With a Linux Podman engine, run `make package TARGET_ARCH=amd64`. Set `TARGET_ARCH` explicitly to `amd64` or `arm64` for the target appliance. Give the matching OCI archive,
 OpenAPI, and release descriptor from `release/<architecture>/` to the release
 team for inclusion in a signed application bundle.
 
