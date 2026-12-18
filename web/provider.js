@@ -88,7 +88,7 @@ async function providerMenu(target, query) {
   let items = [];
   target.append(header, shortcuts, editor, list);
   const add = action("Add Water Can item", async () => editItem());
-  shortcuts.append(add);
+  shortcuts.append(add, link("Item delivery coverage", `/provider/dashboard/${query.offering_slug}/zonities`));
 
   async function load() {
     let cursor = "";
@@ -116,6 +116,9 @@ async function providerMenu(target, query) {
       card.append(element("h3", product.name));
       if (product.description) card.append(element("p", product.description));
       card.append(action("Edit item", async () => editItem(variants)));
+      const remove = action("Delete item", async () => confirmDelete(product, remove));
+      remove.setAttribute("aria-label", `Delete item ${product.name}`);
+      card.append(remove);
       for (const item of variants) {
         const row = element("div", undefined, { className: "line" });
         row.append(element("div", `${item.variant} · ${money(item.price_minor, item.currency)} · ${item.published ? "Published" : "Draft"}`));
@@ -134,6 +137,43 @@ async function providerMenu(target, query) {
       }
       list.append(card);
     }
+  }
+
+  function confirmDelete(product, opener) {
+    const title = element("h3", "Delete Water Can item?", { id: "delete-item-title" });
+    const dialog = element("dialog");
+    dialog.setAttribute("aria-labelledby", title.id);
+    const error = element("p", "", { role: "alert" });
+    const cancel = action("Cancel", async () => dialog.close());
+    cancel.autofocus = true;
+    const remove = action("Delete item", async () => {
+      error.textContent = "";
+      cancel.disabled = true;
+      try {
+        await request(commerce + "/menu-products", "DELETE", { ...query, product_id: product.product_id });
+      } catch (failure) {
+        error.textContent = failure.message;
+        return;
+      } finally {
+        cancel.disabled = false;
+      }
+      items = items.filter(item => item.product_id !== product.product_id);
+      render();
+      dialog.close();
+      announce("Menu item deleted.");
+    });
+    dialog.oncancel = event => {
+      if (remove.disabled) event.preventDefault();
+    };
+    dialog.onclose = () => {
+      dialog.remove();
+      (opener.isConnected ? opener : add).focus();
+    };
+    const actions = element("div", undefined, { className: "actions" });
+    actions.append(cancel, remove);
+    dialog.append(title, element("p", `This deletes ${product.name} and all its variants.`), error, actions);
+    target.append(dialog);
+    dialog.showModal();
   }
 
   function editItem(current = []) {

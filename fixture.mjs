@@ -61,6 +61,13 @@ export function fixtureAPI(audience) {
         return item;
       }
       case "/api/provider/v1/offering/menu-products": {
+        if (method === "DELETE") {
+          const items = state.items.filter(item => item.product_id !== data.product_id);
+          if (items.length === state.items.length) throw new RequestError(404, "Menu item not found.");
+          state.items = items;
+          save();
+          return null;
+        }
         const productID = data.product_id ?? data.creation_id;
         const items = data.variants.map(variant => {
           const previous = state.items.find(item => item.id === variant.id);

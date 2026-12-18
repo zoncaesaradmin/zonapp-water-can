@@ -2,9 +2,11 @@
 
 Water Can is one Zonapp with a customer screen and a provider screen. Customers
 choose a delivery Zonity and a supplier, add a water variant to the platform
-cart, and finish the order in the shared checkout. Providers edit Water Can menu
-variants and prices, publish variants, and fulfill Water Can orders. Coverage
-and offering participation are managed in the existing platform workspaces.
+cart, and finish the order in the shared checkout. Providers edit and delete
+Water Can items, publish variants, and fulfill Water Can orders. **Item delivery
+coverage** opens the shared coverage screen. Choose the same business there if
+the platform prompts for a selection. Offering participation stays in the
+shared provider workspace.
 
 The app's browser calls the existing platform APIs using each audience's
 same-origin session. The platform owns provider roles, geographic eligibility,
@@ -48,6 +50,14 @@ For the local demo, use the same browser profile:
 The kit switches audience when you sign in to the other screen. Fixture data
 is stored in the test browser profile. On the appliance, **Open platform cart**
 goes to the shared platform checkout.
+
+Run the fixture browser tests from this repository:
+
+```sh
+npm --prefix verification ci
+npm --prefix verification exec -- playwright install chromium
+npm --prefix verification test
+```
 
 ## Package and run on the appliance
 
