@@ -1,6 +1,12 @@
 {
   "openapi": "3.1.0",
-  "info": { "title": "Water Can", "version": "0.1.5" },
+  "info": { "title": "Water Can", "version": "0.1.6" },
+  "x-application": {
+    "apiVersion": "zon.app/v1",
+    "id": "water-can",
+    "audiences": ["customer", "provider"],
+    "runAsUser": 12004
+  },
   "paths": {
     "/api/customer/v1/applications/water-can/workspace": {
       "get": {

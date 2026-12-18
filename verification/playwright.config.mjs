@@ -16,7 +16,7 @@ export default defineConfig({
       url: "http://127.0.0.1:8081/health/ready"
     },
     {
-      command: 'node "$KIT_SCRIPT" run app.json 8081 8082',
+      command: 'node "$KIT_SCRIPT" run openapi.json 8081 8082',
       env: { KIT_SCRIPT: kit },
       cwd: appDir,
       port: 8082

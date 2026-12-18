@@ -1,8 +1,0 @@
-{
-  "apiVersion": "zon.app/v1",
-  "id": "water-can",
-  "title": "Water Can",
-  "version": "0.1.6",
-  "audiences": ["customer", "provider"],
-  "runAsUser": 12004
-}

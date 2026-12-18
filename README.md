@@ -34,7 +34,7 @@ ZONAPP_LOCAL_FIXTURE=1 ZONAPP_LISTEN_ADDR=127.0.0.1:8081 go run .
 In a second terminal:
 
 ```sh
-node ../zonapp-kit-v1/kit.mjs run app.json 8081 8082
+node ../zonapp-kit-v1/kit.mjs run openapi.json 8081 8082
 ```
 
 For the local demo, use the same browser profile:
@@ -81,4 +81,4 @@ On a clean application appliance with Water Can selected:
 
 - Customer screen `/app/mini-apps/water-can/`
 - Provider screen `/provider/mini-apps/water-can/`
-- App-specific API contract [openapi.json](openapi.json)
+- App metadata and API contract [openapi.json](openapi.json)
