@@ -61,9 +61,13 @@ npm --prefix verification test
 
 ## Package and run on the appliance
 
-With a Linux Podman engine, run `make package TARGET_ARCH=amd64`. Set `TARGET_ARCH` explicitly to `amd64` or `arm64` for the target appliance. Give the matching OCI archive,
-OpenAPI, and release descriptor from `release/<architecture>/` to the release
-team for inclusion in a signed application bundle.
+Run `make package TARGET_ARCH=amd64` with a running Linux Podman engine.
+Use `TARGET_ARCH=arm64` for an ARM64 appliance. The image, descriptor and
+OpenAPI files in `release/<architecture>/` form one submission. For asset
+names, publishing, and lock updates, follow the
+[appliance release guide](https://github.com/zoncaesaradmin/appliance-release/blob/main/docs/developer-guide.md#ship-reviewed-mini-apps-in-a-regular-appliance-release).
+
+On a clean application appliance with Water Can selected:
 
 1. Enable Water Can for external providers in the operator catalog. Sign in as
    a provider admin, request participation, and turn on coverage for the test
