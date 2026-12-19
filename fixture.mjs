@@ -1,87 +1,200 @@
 import { RequestError } from "./workspace.js";
 
-const provider = "fixture-water-supply";
-const zone = "fixture-zonity";
+const primarySupplier = { id: "fixture-water-supply", name: "Southside Water Supply" };
+const secondSupplier = { id: "fixture-blue-spring", name: "Blue Spring Water Depot" };
+const residentZone = "fixture-zonity";
+const memberships = [
+  { zone_id: "fixture-market-court", name: "Market Court, Haralur", membership_type: "non_resident" },
+  { zone_id: residentZone, name: "Lakeview Residency, HSR Layout", membership_type: "resident" }
+];
 const offering = "water-can";
 const key = "zonapp-water-can-fixture-v1";
+const originalRefillID = "fixture-refill";
+const itemDefaults = { provider_id: primarySupplier.id, offering_slug: offering, currency: "INR", published: true, version: 1 };
+const refillItems = [
+  { id: "fixture-refill-5l", variant: "5 L", price_minor: 2500 },
+  { id: "fixture-refill-10l", variant: "10 L", price_minor: 3500 },
+  { id: "fixture-refill-15l", variant: "15 L", price_minor: 4500 },
+  { id: originalRefillID, variant: "20 L", price_minor: 5000 }
+].map(variant => ({
+  ...itemDefaults,
+  ...variant,
+  product_id: "fixture-product",
+  name: "Water refill",
+  description: "Purified drinking water in a returnable can."
+}));
+const additionalItems = [
+  {
+    ...itemDefaults,
+    id: "fixture-new-can-20l",
+    product_id: "fixture-new-can",
+    name: "New water can",
+    description: "A sealed refill in a new reusable can.",
+    variant: "20 L",
+    price_minor: 25000
+  },
+  {
+    ...itemDefaults,
+    id: "fixture-tap-can-10l",
+    product_id: "fixture-tap-can",
+    name: "Water can with tap",
+    description: "A reusable can with a built-in tap, filled with drinking water.",
+    variant: "10 L",
+    price_minor: 22000
+  }
+];
+const secondSupplierItems = [
+  {
+    id: "fixture-blue-spring-refill-12l",
+    product_id: "fixture-blue-spring-refill",
+    name: "Purified water refill",
+    description: "A sealed refill for a returnable water can.",
+    variant: "12 L",
+    price_minor: 4200
+  },
+  {
+    id: "fixture-blue-spring-dispenser-20l",
+    product_id: "fixture-blue-spring-dispenser",
+    name: "Dispenser water can",
+    description: "A filled returnable can with a dispenser cap.",
+    variant: "20 L",
+    price_minor: 8500
+  }
+].map(item => ({ ...itemDefaults, ...item, provider_id: secondSupplier.id }));
 const initial = {
-  items: [{ id: "fixture-refill", product_id: "fixture-product", name: "Water refill", description: "Delivered to your Zonity.",
-    variant: "20 L", provider_id: provider, offering_slug: offering, price_minor: 5000, currency: "INR",
-    published: true, version: 1 }],
-  quantities: {}, version: 0, orders: []
+  seedVersion: 4,
+  items: [...refillItems, ...additionalItems, ...secondSupplierItems],
+  carts: {}, orders: []
 };
 
-export function fixtureAPI(audience) {
+export function resetFixture() {
+  localStorage.removeItem(key);
+}
+
+export function fixtureAPI(audience, fixtureCase) {
+  const activeMemberships = fixtureCase === "no-zonity" ? [] : memberships;
+  const offeringEnabled = fixtureCase !== "offering-disabled";
+  const deliveryAvailable = offeringEnabled && fixtureCase !== "no-coverage";
+  const suppliers = fixtureCase === "two-suppliers" ? [primarySupplier, secondSupplier] : [primarySupplier];
   return async (path, method, data) => {
     const route = new URL(path, location.origin);
     const state = JSON.parse(localStorage.getItem(key)) ?? structuredClone(initial);
     const save = () => localStorage.setItem(key, JSON.stringify(state));
-    const cartLines = () => state.items.filter(item => state.quantities[item.id] > 0)
-      .map(item => ({ ...item, quantity: state.quantities[item.id] }));
+    const seedVersion = state.seedVersion ?? 1;
+    const upgradeMenu = seedVersion < initial.seedVersion;
+    const upgradeCarts = state.carts === undefined;
+    if (upgradeMenu) {
+      // Expand the original sample menu only if the provider has never edited it.
+      if (state.seedVersion === undefined) {
+        state.items = state.items.flatMap(item => item.id === originalRefillID && item.version === 1
+          ? structuredClone(refillItems)
+          : [item]);
+      }
+      if (seedVersion < 3) state.items.push(...structuredClone(additionalItems));
+      state.items.push(...structuredClone(secondSupplierItems));
+      state.seedVersion = initial.seedVersion;
+    }
+    if (upgradeCarts) {
+      state.carts = { [residentZone]: { quantities: state.quantities, version: state.version } };
+      delete state.quantities;
+      delete state.version;
+    }
+    if (upgradeMenu || upgradeCarts) save();
     if (audience === "customer") {
+      if (route.pathname === "/api/app/v1/onboarding/memberships") return { memberships: activeMemberships };
+      const zoneID = data?.geo_zone_id ?? route.searchParams.get("geo_zone_id");
+      if (!activeMemberships.some(member => member.zone_id === zoneID)) throw new RequestError(404);
+      const servingSuppliers = deliveryAvailable
+        ? suppliers.filter(supplier => supplier.id === primarySupplier.id || zoneID === residentZone)
+        : [];
+      const availableItems = state.items.filter(item => servingSuppliers.some(supplier => supplier.id === item.provider_id));
+      const cart = state.carts[zoneID] ?? { quantities: {}, version: 0 };
+      const cartGroups = () => servingSuppliers.flatMap(supplier => {
+        const lines = availableItems.filter(item => item.provider_id === supplier.id && cart.quantities[item.id] > 0)
+          .map(item => ({ ...item, quantity: cart.quantities[item.id] }));
+        return lines.length ? [{ provider_id: supplier.id, provider_name: supplier.name, lines }] : [];
+      });
       switch (route.pathname) {
-      case "/api/app/v1/onboarding/memberships":
-        return { memberships: [{ zone_id: zone, name: "Fixture Zonity" }] };
-      case "/api/offering/v1/menus":
-        return { menus: [{ provider_id: provider, provider_name: "Fixture Water Supply", offering_slug: offering, name: "Water Can" }],
-          items: state.items.filter(item => item.published) };
+      case "/api/offering/v1/menus": {
+        const selected = route.searchParams.get("provider_id");
+        return {
+          menus: servingSuppliers.filter(supplier => !selected || supplier.id === selected)
+            .map(supplier => ({ provider_id: supplier.id, provider_name: supplier.name, offering_slug: offering, name: "Water Can" })),
+          items: availableItems.filter(item => item.published && (!selected || item.provider_id === selected))
+        };
+      }
       case "/api/offering/v1/cart":
-        if (method === "GET") return { version: state.version, lines: cartLines() };
-        if (data.version !== state.version) throw new RequestError(409);
-        state.quantities[data.item_id] = data.quantity;
-        state.version++;
+        if (method === "GET") {
+          const groups = cartGroups();
+          return { version: cart.version, groups, lines: groups.flatMap(group => group.lines) };
+        }
+        if (!availableItems.some(item => item.id === data.item_id)) throw new RequestError(404);
+        if (data.version !== cart.version) throw new RequestError(409);
+        cart.quantities[data.item_id] = data.quantity;
+        cart.version++;
+        state.carts[zoneID] = cart;
         save();
         return null;
       case "/api/offering/v1/purchases": {
-        const lines = cartLines();
-        if (!lines.length || method !== "POST") throw new RequestError(400);
-        const id = crypto.randomUUID();
-        state.orders.unshift({ id, purchase_id: id, status: "submitted", currency: "INR",
-          total_minor: lines.reduce((total, item) => total + item.price_minor * item.quantity, 0),
-          lines: lines.map(item => ({ quantity: item.quantity, offering_name: `${item.name} · ${item.variant}` })) });
-        state.quantities = {};
-        state.version++;
+        const groups = cartGroups();
+        if (!groups.length || method !== "POST") throw new RequestError(400);
+        const purchaseID = crypto.randomUUID();
+        for (const group of groups) {
+          state.orders.unshift({ id: crypto.randomUUID(), purchase_id: purchaseID, provider_id: group.provider_id, status: "submitted", currency: "INR",
+            total_minor: group.lines.reduce((total, item) => total + item.price_minor * item.quantity, 0),
+            lines: group.lines.map(item => ({ quantity: item.quantity, offering_name: `${item.name} · ${item.variant}` })) });
+          for (const item of group.lines) delete cart.quantities[item.id];
+        }
+        cart.version++;
         save();
-        return { id };
+        return { id: purchaseID };
       }
       }
     }
 
     if (audience === "provider") {
+      const providerID = data?.provider_id ?? route.searchParams.get("provider_id") ?? primarySupplier.id;
+      if (!suppliers.some(supplier => supplier.id === providerID)) throw new RequestError(404);
+      const providerItems = state.items.filter(item => item.provider_id === providerID);
+      if (!offeringEnabled && route.pathname.startsWith("/api/provider/v1/offering/menu-")) throw new RequestError(404);
       switch (route.pathname) {
       case "/api/provider/v1/provider/me":
-        return { selected_provider_id: provider, role: "provider-admin",
-          providers: [{ id: provider, name: "Fixture Water Supply", provider_type: "external", active: true }] };
+        return { selected_provider_id: providerID, role: "provider-admin",
+          providers: suppliers.map(supplier => ({ ...supplier, provider_type: "external", active: true })) };
       case "/api/provider/v1/offering/menu-items": {
-        if (method === "GET") return { items: state.items };
-        const item = state.items.find(item => item.id === data.id);
+        if (method === "GET") return { items: providerItems };
+        const item = providerItems.find(item => item.id === data.id);
         if (!item || item.version !== data.version) throw new RequestError(409);
         Object.assign(item, data, { version: item.version + 1 });
         save();
         return item;
       }
       case "/api/provider/v1/offering/menu-products": {
+        const productID = data.product_id ?? data.creation_id;
+        const remaining = state.items.filter(item => item.provider_id !== providerID || item.product_id !== productID);
         if (method === "DELETE") {
-          const items = state.items.filter(item => item.product_id !== data.product_id);
-          if (items.length === state.items.length) throw new RequestError(404, "Menu item not found.");
-          state.items = items;
+          if (remaining.length === state.items.length) throw new RequestError(404, "Menu item not found.");
+          state.items = remaining;
           save();
           return null;
         }
-        const productID = data.product_id ?? data.creation_id;
         const items = data.variants.map(variant => {
-          const previous = state.items.find(item => item.id === variant.id);
-          return { id: variant.id ?? crypto.randomUUID(), product_id: productID, name: data.name, description: data.description,
-            variant: variant.name, price_minor: variant.price_minor, currency: variant.currency, provider_id: provider,
+          const previous = providerItems.find(item => item.id === variant.id && item.product_id === productID);
+          return { id: previous?.id ?? crypto.randomUUID(), product_id: productID, name: data.name, description: data.description,
+            variant: variant.name, price_minor: variant.price_minor, currency: variant.currency, provider_id: providerID,
             offering_slug: offering, version: (previous?.version ?? 0) + 1, published: previous?.published ?? false };
         });
-        state.items = [...state.items.filter(item => item.product_id !== productID), ...items];
+        state.items = [...remaining, ...items];
         save();
         return { items };
       }
       case "/api/provider/v1/offering/work": {
-        if (method === "GET") return { orders: state.orders.filter(order => !route.searchParams.get("status") || order.status === route.searchParams.get("status")) };
-        const order = state.orders.find(order => order.id === data.order_id && order.status === data.status);
+        if (!offeringEnabled && method === "GET") return { orders: [] };
+        if (!offeringEnabled) throw new RequestError(404);
+        const orders = state.orders.filter(order => (order.provider_id ?? primarySupplier.id) === providerID);
+        const status = route.searchParams.get("status");
+        if (method === "GET") return { orders: orders.filter(order => !status || order.status === status) };
+        const order = orders.find(order => order.id === data.order_id && order.status === data.status);
         if (!order) throw new RequestError(409);
         order.status = data.next_status;
         save();

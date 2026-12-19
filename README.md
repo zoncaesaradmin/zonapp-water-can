@@ -25,33 +25,49 @@ The app's `make test`, `make run`, and `make package` commands call
 `build-app.sh` from the selected kit. The script uses the kit's Go SDK directly,
 so the next build picks up a refreshed kit.
 
-In one terminal, from this repository:
+With a preview-capable kit selected, run this from the app root.
 
 ```sh
 make test
-ZONAPP_LOCAL_FIXTURE=1 ZONAPP_LISTEN_ADDR=127.0.0.1:8081 make run
+make preview
 ```
 
-In a second terminal:
+In a maintainer workspace, you can use the kit source directly.
 
 ```sh
-kit_dir="${KIT:-${ZON_WS:?Set KIT or ZON_WS}/zonapp-kit}"
-node "$kit_dir/kit.mjs" run openapi.json 8081 8082
+KIT=../appliance-code/mini-apps/kit make preview
 ```
 
-For the local demo, use the same browser profile:
+Open the printed customer and provider URLs in the same browser profile.
 
-1. Open [the fixture customer screen](http://127.0.0.1:8082/app/mini-apps/water-can/?fixture=1)
-   and click **Sign in as fixture customer**. Add a refill and place a fixture
-   order from **Open fixture cart**.
-2. Open [the fixture provider screen](http://127.0.0.1:8082/provider/mini-apps/water-can/?fixture=1)
-   and click **Sign in as fixture provider**. The order is visible in the queue.
+1. Click **Sign in as fixture customer**. Add a refill and place a fixture
+   order from **Open Cart**.
+2. Click **Sign in as fixture provider**. The order is visible in the queue.
    Accept it and complete delivery. Use **Add Water Can item** to try editing
    the fixture menu.
 
 The kit switches audience when you sign in to the other screen. Fixture data
-is stored in the test browser profile. On the appliance, **Open platform cart**
-goes to the shared platform checkout.
+is stored in the test browser profile. The fixture provider starts with an
+active business and a published menu. **Offering access**, **Zonities we serve**,
+and **Item delivery coverage** open shared pages on the appliance. On the
+appliance, **Open Cart** goes to the shared platform checkout.
+
+To use the same browser storage on each run, set `ZONAPP_PREVIEW_PORT` to a
+fixed port. Press Ctrl+C to stop the app and gateway.
+
+Use **Fixture case** and **Apply case** on either screen to switch among
+**Ready to order**, **Two suppliers**, **No Zonity**, **No delivery coverage**, and
+**Provider hasn’t enabled Water Can**. Returning to **Ready to order** restores
+the normal demo view with your existing cart, menu, and orders.
+
+In **Two suppliers**, choose **Lakeview Residency, HSR Layout** to switch
+between the menus from Southside Water Supply and Blue Spring Water Depot.
+The fixture cart groups items by supplier. Checkout places a separate order
+in each supplier’s queue.
+
+Use **Reset fixture** to clear the saved carts and orders and restore the
+sample menu in this browser. The selected case and fixture sign-in carry
+through the page refresh.
 
 Run the fixture browser tests from this repository:
 

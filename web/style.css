@@ -18,6 +18,7 @@ a { color: var(--accent); }
 .skip { position: absolute; top: .5rem; left: .5rem; background: white; padding: .7rem; transform: translateY(-170%); }
 .skip:focus { transform: none; }
 #content { margin-top: 1rem; }
+#fixture-controls:not(:empty) { margin-top: 1rem; }
 #status:not(:empty), #problem:not(:empty) { margin-top: .85rem; padding: .65rem .85rem; border-radius: .45rem; overflow-wrap: anywhere; }
 #status:not(:empty) { background: #e8eee3; }
 #problem:not(:empty) { background: #f5e6ea; }
@@ -30,11 +31,17 @@ input, button, select, textarea { font: inherit; }
 input, select, textarea { box-sizing: border-box; border: 1px solid #7a8174; border-radius: .4rem; width: min(100%, 25rem); display: block; min-height: 44px; padding: .4rem .55rem; }
 textarea { min-height: 5rem; }
 button, .action { display: inline-flex; align-items: center; box-sizing: border-box; border: 1px solid var(--accent); border-radius: .5rem; background: var(--accent); color: white; min-height: 44px; padding: .5rem .8rem; text-decoration: none; font: inherit; }
+button[hidden] { display: none; }
 .secondary { background: white; color: var(--accent); }
 button:not(:disabled) { cursor: pointer; }
 button:disabled { opacity: .62; }
 :focus-visible { outline: 2px solid #425b47; outline-offset: 3px; }
 .actions { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem .85rem; margin-block: .7rem; }
+.quantity-stepper { display: inline-flex; align-items: center; border: 1px solid var(--accent); border-radius: .5rem; color: var(--accent); }
+.quantity-stepper button { width: 44px; justify-content: center; border: 0; padding: 0; background: white; color: inherit; font-size: 1.25rem; }
+.quantity-stepper button[aria-disabled="true"] { cursor: default; opacity: .62; }
+.quantity-stepper button:not(:disabled):not([aria-disabled="true"]):hover { background: #f5e6ea; }
+.quantity-stepper output { min-width: 2rem; padding-inline: .25rem; text-align: center; font-variant-numeric: tabular-nums; }
 .line { display: flex; justify-content: space-between; align-items: center; gap: .5rem 1rem; flex-wrap: wrap; border-top: 1px solid var(--border); padding-block: .6rem; }
 .line:last-child { padding-bottom: 0; }
 .line p { margin: .15rem 0; }

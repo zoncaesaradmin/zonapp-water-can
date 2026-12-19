@@ -53,6 +53,9 @@ export async function request(path, method = "GET", data) {
   });
   const result = response.status === 204 ? null : await response.json().catch(() => null);
   if (!response.ok) throw new RequestError(response.status, result?.detail);
+  if (response.headers.get("X-Zonapp-Fixture") === "1") {
+    return { ...result, fixture: true, fixtureCase: response.headers.get("X-Zonapp-Fixture-Case") };
+  }
   return result;
 }
 

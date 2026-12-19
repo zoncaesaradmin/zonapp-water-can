@@ -1,0 +1,7 @@
+[
+  { "id": "ready", "label": "Ready to order" },
+  { "id": "two-suppliers", "label": "Two suppliers" },
+  { "id": "no-zonity", "label": "No Zonity" },
+  { "id": "no-coverage", "label": "No delivery coverage" },
+  { "id": "offering-disabled", "label": "Provider hasn’t enabled Water Can" }
+]
