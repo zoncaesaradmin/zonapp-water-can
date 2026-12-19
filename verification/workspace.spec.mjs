@@ -71,6 +71,7 @@ test("uses the selected Zonity or defaults to the first resident membership with
   const header = page.getByRole("banner");
   const cart = header.getByRole("link", { name: "Open Cart", exact: true });
   const home = header.getByRole("link", { name: "Back to Dashboard", exact: true });
+  await expect(home.locator("img")).toHaveJSProperty("naturalWidth", 1024);
   await expect(cart).toHaveAttribute("href", "/app/cart?zone_id=home");
   await expect(home).toHaveAttribute("href", "/app");
   await expect(home).toHaveText("");
@@ -269,11 +270,12 @@ test("resets both demo carts, orders, and menu changes in the same preview", asy
   await expect(page.getByRole("button", { name: "Open Cart", exact: true })).toBeVisible();
 });
 
-test("confirms item deletion and links to platform item coverage", async ({ page }) => {
+test("confirms item deletion in the provider menu", async ({ page }) => {
   await signIn(page, "provider");
   const menu = page.getByRole("region", { name: "Water Can menu management" });
-  await expect(menu.getByRole("link", { name: "Item delivery coverage" }))
-    .toHaveAttribute("href", "/provider/dashboard/water-can/zonities?provider_id=fixture-water-supply");
+  await expect(page.getByRole("link", { name: "Item delivery coverage", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Offering access", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Zonities we serve", exact: true })).toHaveCount(0);
   const remove = menu.getByRole("button", { name: "Delete item Water refill" });
   await remove.click();
   const dialog = page.getByRole("dialog", { name: "Delete Water Can item?" });

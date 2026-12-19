@@ -16,7 +16,7 @@ screens and their scoped workspace endpoint.
 ## Develop with the public kit
 
 Install Go 1.26 and Node.js 22 or later. Download
-Zonapp Kit 1.0.11 or later and its SHA-256 checksum from the
+Zonapp Kit 1.0.13 or later and its SHA-256 checksum from the
 [Developers page](https://zonity.in/developers/).
 Run `shasum -a 256 -c zonapp-kit-v1.tar.gz.sha256` before unpacking it.
 For standalone development, export `KIT` with the extracted directory path.
@@ -48,9 +48,8 @@ Open the printed customer and provider URLs in the same browser profile.
 
 The kit switches audience when you sign in to the other screen. Fixture data
 is stored in the test browser profile. The fixture provider starts with an
-active business and a published menu. **Offering access**, **Zonities we serve**,
-and **Item delivery coverage** open shared pages on the appliance. On the
-appliance, the cart icon opens the shared platform checkout.
+active business and a published menu. On the appliance, the cart icon opens
+the shared checkout.
 
 To use the same browser storage on each run, set `ZONAPP_PREVIEW_PORT` to a
 fixed port. Press Ctrl+C to stop the app and gateway.

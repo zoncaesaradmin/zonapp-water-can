@@ -46,10 +46,11 @@ export async function providerScreen(content, offering, header) {
   const scope = { provider_id: selected.id };
   header.setBack(url("/provider", scope));
   header.setContext(context.role, selected.name);
-  const navigation = element("nav", undefined, { className: "actions", ariaLabel: "Provider setup" });
-  if (providers.length > 1) navigation.append(link("Switch business", "/provider", "action secondary"));
-  navigation.append(link("Offering access", url("/provider/offerings", scope)), link("Zonities we serve", url("/provider/zonities", scope)));
-  content.append(navigation);
+  if (providers.length > 1) {
+    const navigation = element("nav", undefined, { className: "actions", ariaLabel: "Business navigation" });
+    navigation.append(link("Switch business", "/provider", "action secondary"));
+    content.append(navigation);
+  }
   await businessWorkspace(content, selected.id, offering, context.role);
 }
 
@@ -95,7 +96,7 @@ async function providerMenu(target, query) {
   let items = [];
   target.append(header, shortcuts, editor, list);
   const add = action("Add item", async () => editItem());
-  shortcuts.append(add, link("Item delivery coverage", url(`/provider/dashboard/${query.offering_slug}/zonities`, { provider_id: query.provider_id })));
+  shortcuts.append(add);
 
   async function load() {
     let cursor = "";
