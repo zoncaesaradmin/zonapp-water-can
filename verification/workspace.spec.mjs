@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+const customerApp = "/app/mini-apps/water-can/";
+
 async function signIn(page, audience) {
   const workspace = audience === "customer" ? "app" : "provider";
   await page.goto(`/${workspace}/mini-apps/water-can/`);
@@ -8,9 +10,6 @@ async function signIn(page, audience) {
 
 test("orders Water Can variants and fulfills the fixture order", async ({ page }) => {
   await signIn(page, "customer");
-  const zone = page.getByLabel("Delivery Zonity");
-  await expect(zone.getByRole("option")).toHaveText(["Lakeview Residency, HSR Layout", "Market Court, Haralur"]);
-  await expect(zone).toHaveValue("fixture-zonity");
   await expect(page.getByRole("heading", { name: "Southside Water Supply" })).toBeVisible();
   const menu = page.getByRole("region", { name: "Water Can menu" });
   await expect(menu.getByRole("heading", { level: 3 })).toHaveText([
@@ -31,11 +30,11 @@ test("orders Water Can variants and fulfills the fixture order", async ({ page }
   await addRefill.click();
   await menu.getByRole("button", { name: "Add one New water can · 20 L" }).click();
   const quantities = menu.getByRole("status", { name: /Quantity in cart/ });
-  await zone.selectOption("fixture-market-court");
+  await page.goto(`${customerApp}?zone_id=fixture-market-court`);
   await expect(quantities.filter({ hasText: /^0$/ })).toHaveCount(6);
   await page.getByRole("button", { name: "Add one Water refill · 5 L" }).click();
   await expect(quantities.filter({ hasText: /^1$/ })).toHaveCount(1);
-  await zone.selectOption("fixture-zonity");
+  await page.goto(customerApp);
   await expect(quantities.filter({ hasText: /^1$/ })).toHaveCount(2);
   await page.getByRole("button", { name: "Open Cart (2)", exact: true }).click();
   await page.getByRole("button", { name: "Place fixture order" }).click();
@@ -51,7 +50,7 @@ test("orders Water Can variants and fulfills the fixture order", async ({ page }
   await expect(page.getByRole("status")).toContainText("Order status saved: Completed.");
 });
 
-test("prioritizes Resident Zonities and supports a selected Zonity link", async ({ page }) => {
+test("uses the selected Zonity or defaults to the first resident membership without a picker", async ({ page }) => {
   const visiting = { zone_id: "visiting", name: "Market Court", membership_type: "non_resident" };
   let memberships = [
     { zone_id: "older", name: "Older membership" },
@@ -65,30 +64,30 @@ test("prioritizes Resident Zonities and supports a selected Zonity link", async 
     route.fulfill({ json: { memberships } }));
   await page.route(url => url.pathname === "/api/offering/v1/menus", route =>
     route.fulfill({ json: { menus: [], items: [] } }));
+  await page.route(url => url.pathname === "/api/offering/v1/cart", route =>
+    route.fulfill({ json: { lines: [] } }));
 
   await signIn(page, "customer");
-  const zone = page.getByLabel("Delivery Zonity");
-  await expect(zone.getByRole("option")).toHaveText([
-    "Lakeview Residency", "Terrace Commons", "Market Court", "Older membership"
-  ]);
-  const cart = page.getByRole("link", { name: "Open Cart", exact: true });
-  await expect(zone).toHaveValue("home");
   const header = page.getByRole("banner");
-  await expect(header).toContainText("Resident · Lakeview Residency");
+  const cart = header.getByRole("link", { name: "Open Cart", exact: true });
+  const home = header.getByRole("link", { name: "Back to Dashboard", exact: true });
   await expect(cart).toHaveAttribute("href", "/app/cart?zone_id=home");
-  await zone.selectOption("visiting");
-  await expect(header).toContainText("Non-resident · Market Court");
-  await expect(cart).toHaveAttribute("href", "/app/cart?zone_id=visiting");
+  await expect(home).toHaveAttribute("href", "/app");
+  await expect(home).toHaveText("");
+  await expect(cart).toHaveText("0");
+  await expect(cart.locator(".cart-badge")).toBeHidden();
+  await expect(page.getByLabel("Delivery Zonity")).toHaveCount(0);
+  await expect(page.getByText("Lakeview Residency")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Order activity" })).toHaveCount(0);
 
-  await page.goto("/app/mini-apps/water-can/?zone_id=visiting");
-  await expect(zone).toHaveValue("visiting");
-  await page.goto("/app/mini-apps/water-can/?zone_id=unknown");
-  await expect(zone).toHaveValue("home");
+  await page.goto(`${customerApp}?zone_id=visiting`);
+  await expect(cart).toHaveAttribute("href", "/app/cart?zone_id=visiting");
+  await page.goto(`${customerApp}?zone_id=unknown`);
+  await expect(cart).toHaveAttribute("href", "/app/cart?zone_id=home");
 
   memberships = [visiting];
-  await page.goto("/app/mini-apps/water-can/");
-  await expect(zone.getByRole("option")).toHaveText(["Market Court"]);
-  await expect(zone).toHaveValue("visiting");
+  await page.goto(customerApp);
+  await expect(cart).toHaveAttribute("href", "/app/cart?zone_id=visiting");
 });
 
 test("switches fixture cases in the preview without losing the demo cart", async ({ page }, testInfo) => {
@@ -103,6 +102,7 @@ test("switches fixture cases in the preview without losing the demo cart", async
   await picker.selectOption("no-zonity");
   await apply.click();
   await expect(page.getByRole("link", { name: "Find a Zonity" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open Cart" })).toHaveCount(0);
 
   await picker.selectOption("no-coverage");
   await apply.click();
@@ -131,10 +131,8 @@ test("switches supplier menus, groups cart items, and routes orders to each supp
   await page.getByRole("combobox", { name: "Fixture case" }).selectOption("two-suppliers");
   await page.getByRole("button", { name: "Apply case" }).click();
 
-  const zone = page.getByRole("combobox", { name: "Delivery Zonity" });
   const supplier = page.getByRole("combobox", { name: "Supplier", exact: true });
   const menu = page.getByRole("region", { name: "Water Can menu" });
-  await expect(zone).toHaveValue("fixture-zonity");
   await expect(supplier.getByRole("option")).toHaveText(["Choose a supplier", "Southside Water Supply", "Blue Spring Water Depot"]);
 
   await supplier.selectOption({ label: "Southside Water Supply" });
@@ -148,14 +146,16 @@ test("switches supplier menus, groups cart items, and routes orders to each supp
   await menu.getByRole("button", { name: "Add one Purified water refill · 12 L" }).click();
   await expect(page.getByRole("button", { name: "Open Cart (2)", exact: true })).toBeVisible();
 
-  await zone.selectOption("fixture-market-court");
+  await page.goto(`${customerApp}?zone_id=fixture-market-court`);
   await expect(menu.getByRole("heading", { name: "Southside Water Supply" })).toBeVisible();
   await expect(supplier).toBeHidden();
-  await zone.selectOption("fixture-zonity");
+  await page.goto(customerApp);
+  const cart = page.getByRole("banner").getByRole("button", { name: "Open Cart (2)", exact: true });
+  await expect(cart.locator(".cart-badge")).toHaveText("2");
   await supplier.selectOption({ label: "Southside Water Supply" });
   await expect(menu.getByRole("status", { name: "Quantity in cart for Water refill · 10 L" })).toHaveText("1");
   await expect(menu.getByRole("heading", { name: "Purified water refill · 12 L" })).toBeHidden();
-  await page.getByRole("button", { name: "Open Cart (2)", exact: true }).click();
+  await cart.click();
   const southside = menu.getByRole("region", { name: "Southside Water Supply" });
   const blueSpring = menu.getByRole("region", { name: "Blue Spring Water Depot" });
   await expect(southside.getByRole("heading", { name: "Southside Water Supply" })).toBeVisible();
@@ -227,10 +227,9 @@ test("resets both demo carts, orders, and menu changes in the same preview", asy
   await expect(page.getByText("Fixture order placed.", { exact: false })).toBeVisible();
   await page.reload();
 
-  const zone = page.getByLabel("Delivery Zonity");
   await page.getByRole("button", { name: "Add one Water refill · 10 L" }).click();
   await expect(page.getByRole("button", { name: "Open Cart (1)", exact: true })).toBeVisible();
-  await zone.selectOption("fixture-market-court");
+  await page.goto(`${customerApp}?zone_id=fixture-market-court`);
   await page.getByRole("button", { name: "Add one Water refill · 15 L" }).click();
   await expect(page.getByRole("button", { name: "Open Cart (1)", exact: true })).toBeVisible();
 
@@ -265,7 +264,7 @@ test("resets both demo carts, orders, and menu changes in the same preview", asy
   await signIn(page, "customer");
   await expect(page.getByRole("heading", { name: "New water can · 20 L" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Open Cart", exact: true })).toBeVisible();
-  await zone.selectOption("fixture-market-court");
+  await page.goto(`${customerApp}?zone_id=fixture-market-court`);
   await expect(page.getByRole("heading", { name: "New water can · 20 L" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Open Cart", exact: true })).toBeVisible();
 });
