@@ -43,6 +43,62 @@ button:disabled { opacity: .62; }
 .quantity-stepper button[aria-disabled="true"] { cursor: default; opacity: .62; }
 .quantity-stepper button:not(:disabled):not([aria-disabled="true"]):hover { background: #f5e6ea; }
 .quantity-stepper output { min-width: 2rem; padding-inline: .25rem; text-align: center; font-variant-numeric: tabular-nums; }
+
+#workspace-header:has(.customer-header) { border-block-end: 1px solid var(--border); }
+#workspace-header:has(.customer-header) + main { padding-block-start: .5rem; }
+.customer-header {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  max-inline-size: var(--zonapp-content-width);
+  margin-inline: auto;
+  padding: .75rem var(--zonapp-page-gutter);
+}
+.customer-header h1 { flex: 1; }
+.header-control {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  box-sizing: border-box;
+  inline-size: var(--workspace-touch-min);
+  block-size: var(--workspace-touch-min);
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--workspace-radius);
+  background: var(--workspace-surface);
+  color: var(--accent);
+  vertical-align: middle;
+}
+.header-control:hover { background: var(--workspace-secondary); }
+.header-control svg {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.cart-badge:not([hidden]) {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  display: grid;
+  place-items: center;
+  min-inline-size: 1.125rem;
+  min-block-size: 1.125rem;
+  padding-inline: .15rem;
+  border: 1px solid var(--workspace-surface);
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--workspace-surface);
+  font-size: .7rem;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
 .line { display: flex; justify-content: space-between; align-items: center; gap: .5rem 1rem; flex-wrap: wrap; border-top: 1px solid var(--border); padding-block: .6rem; }
 .line:last-child { padding-bottom: 0; }
 .line p { margin: .15rem 0; }

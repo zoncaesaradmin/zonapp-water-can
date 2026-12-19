@@ -5,43 +5,33 @@ const cartPath = "/api/offering/v1/cart";
 const cartLabel = "Open Cart";
 const membershipPriority = { resident: 0, non_resident: 1 };
 
-export async function customerScreen(content, offering, fixture, header) {
+export async function customerScreen(content, offering, fixture, cartShortcut) {
   const { memberships } = await request("/api/app/v1/onboarding/memberships");
   if (!memberships.length) {
     content.append(element("p", "Join a Zonity to see which suppliers deliver there."), link("Find a Zonity", "/app/discover"));
     return;
   }
-  const controls = element("div", undefined, { className: "panel" });
-  const zone = field(controls, "Delivery Zonity", "select");
   const orderedMemberships = [...memberships].sort((first, second) =>
     (membershipPriority[first.membership_type] ?? 2) - (membershipPriority[second.membership_type] ?? 2)
   );
-  for (const member of orderedMemberships) option(zone, member.zone_id, member.name);
   const preferred = new URLSearchParams(location.search).get("zone_id");
-  zone.value = memberships.find(member => member.zone_id === preferred)?.zone_id ?? orderedMemberships[0].zone_id;
-  const current = element("section", undefined, { ariaLabel: "Available suppliers" });
-  content.append(controls, current);
-  async function selectZone() {
-    const membership = memberships.find(member => member.zone_id === zone.value);
-    header.setContext(membership?.membership_type, membership?.name);
-    current.replaceChildren();
-    const shelf = element("div");
-    current.append(shelf);
-    await showSuppliers(shelf, zone.value, offering, fixture);
-  }
-  zone.onchange = () => run(null, selectZone);
-  await selectZone();
+  const zoneID = memberships.find(member => member.zone_id === preferred)?.zone_id ?? orderedMemberships[0].zone_id;
+  const shelf = element("section", undefined, { ariaLabel: "Available suppliers" });
+  content.append(shelf);
+  await showSuppliers(shelf, zoneID, offering, fixture, cartShortcut);
 }
 
-async function showSuppliers(shelf, zoneID, offering, fixture) {
-  const navigation = element("nav", undefined, { className: "actions", ariaLabel: "Cart and orders" });
+async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut) {
   const suppliers = element("div");
   const selection = element("section", undefined, { ariaLabel: "Water Can menu" });
   const cartControl = fixture
-    ? action(cartLabel, () => fixtureCart(selection, zoneID, cartControl))
-    : link(cartLabel, url("/app/cart", { zone_id: zoneID }), "action");
-  navigation.append(cartControl, link("Order activity", "/app/activity"));
-  shelf.append(navigation, suppliers, selection);
+    ? action("", () => fixtureCart(selection, zoneID, loadCart, setCartCount), "header-control")
+    : link("", url("/app/cart", { zone_id: zoneID }), "header-control");
+  cartControl.append(document.querySelector("#cart-icon").content.cloneNode(true));
+  const badge = cartControl.querySelector(".cart-badge");
+  setCartCount(0);
+  cartShortcut.replaceChildren(cartControl);
+  shelf.append(suppliers, selection);
 
   const menuQuery = { geo_zone_id: zoneID, offering_slug: offering };
   async function queryMenus(query) {
@@ -55,9 +45,16 @@ async function showSuppliers(shelf, zoneID, offering, fixture) {
 
   async function loadCart() {
     const cart = await request(url(cartPath, { geo_zone_id: zoneID }));
-    const count = cart.lines.reduce((total, row) => total + row.quantity, 0);
-    cartControl.textContent = count ? `${cartLabel} (${count})` : cartLabel;
+    setCartCount(cart.lines.reduce((total, row) => total + row.quantity, 0));
     return cart;
+  }
+
+  function setCartCount(count) {
+    const label = count ? `${cartLabel} (${count})` : cartLabel;
+    cartControl.ariaLabel = label;
+    cartControl.title = label;
+    badge.textContent = count > 99 ? "99+" : count;
+    badge.hidden = count === 0;
   }
 
   async function showItems(id, name) {
@@ -136,13 +133,15 @@ async function showSuppliers(shelf, zoneID, offering, fixture) {
   }
 
   const first = await queryMenus({});
-  if (!first.menus.length) {
-    suppliers.append(element("p", "No suppliers serve Water Can in this Zonity yet."));
-    return;
-  }
   if (first.menus.length === 1 && !first.next_cursor) {
     const [supplier] = first.menus;
     await showItems(supplier.provider_id, supplier.provider_name);
+    return;
+  }
+  // The header can show the cart even before a supplier is selected.
+  await loadCart().catch(() => {});
+  if (!first.menus.length) {
+    suppliers.append(element("p", "No suppliers serve Water Can in this Zonity yet."));
     return;
   }
 
@@ -170,9 +169,9 @@ async function showSuppliers(shelf, zoneID, offering, fixture) {
   }
 }
 
-async function fixtureCart(target, zone, cartControl) {
+async function fixtureCart(target, zone, loadCart, setCartCount) {
   target.replaceChildren();
-  const cart = await request(url(cartPath, { geo_zone_id: zone }));
+  const cart = await loadCart();
   target.append(element("h2", "Fixture cart"));
   if (!cart.groups.length) {
     target.append(element("p", "Your fixture cart is empty."));
@@ -187,7 +186,7 @@ async function fixtureCart(target, zone, cartControl) {
   }
   const place = action("Place fixture order", async () => {
     await request("/api/offering/v1/purchases", "POST", { geo_zone_id: zone });
-    cartControl.textContent = cartLabel;
+    setCartCount(0);
     target.replaceChildren(element("p", "Fixture order placed. Open the provider screen to fulfill it."));
   }, "");
   target.append(place);

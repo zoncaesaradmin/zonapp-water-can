@@ -40,8 +40,8 @@ KIT=../appliance-code/mini-apps/kit make preview
 
 Open the printed customer and provider URLs in the same browser profile.
 
-1. Click **Sign in as fixture customer**. Add a refill and place a fixture
-   order from **Open Cart**.
+1. Click **Sign in as fixture customer**. Add a refill and use the cart icon
+   in the header to place a fixture order.
 2. Click **Sign in as fixture provider**. The order is visible in the queue.
    Accept it and complete delivery. Use **Add item** to try editing
    the fixture menu.
@@ -50,7 +50,7 @@ The kit switches audience when you sign in to the other screen. Fixture data
 is stored in the test browser profile. The fixture provider starts with an
 active business and a published menu. **Offering access**, **Zonities we serve**,
 and **Item delivery coverage** open shared pages on the appliance. On the
-appliance, **Open Cart** goes to the shared platform checkout.
+appliance, the cart icon opens the shared platform checkout.
 
 To use the same browser storage on each run, set `ZONAPP_PREVIEW_PORT` to a
 fixed port. Press Ctrl+C to stop the app and gateway.
@@ -60,8 +60,10 @@ Use **Fixture case** and **Apply case** on either screen to switch among
 **Provider hasn’t enabled Water Can**. Returning to **Ready to order** restores
 the normal demo view with your existing cart, menu, and orders.
 
-In **Two suppliers**, choose **Lakeview Residency, HSR Layout** to switch
-between the menus from Southside Water Supply and Blue Spring Water Depot.
+In **Two suppliers**, Water Can opens in **Lakeview Residency, HSR Layout**
+by default. Use the supplier picker to switch between Southside Water Supply
+and Blue Spring Water Depot. To try **Market Court, Haralur**, append
+`?zone_id=fixture-market-court` to the customer URL.
 The fixture cart groups items by supplier. Checkout places a separate order
 in each supplier’s queue.
 To open those provider queues in the preview, append

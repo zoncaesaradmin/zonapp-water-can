@@ -10,13 +10,30 @@
 </head>
 <body>
   <a class="skip" href="#content">Skip to content</a>
-  <header id="workspace-header"></header>
+  <header id="workspace-header">
+    <div class="customer-header">
+      <a class="header-control" href="/app" aria-label="Back to Dashboard" title="Back to Dashboard">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m4 11 8-7 8 7M6 10.5V20h12v-9.5M10 20v-6h4v6"/>
+        </svg>
+      </a>
+      <h1 id="page-title">Water Can</h1>
+      <div id="cart-shortcut"></div>
+    </div>
+  </header>
   <main>
-    <h1>Water Can</h1>
     <p id="status" role="status"></p>
     <p id="problem" role="alert"></p>
     <div id="fixture-controls"></div>
     <section id="content" aria-label="Water Can workspace" tabindex="-1"></section>
   </main>
+  <template id="cart-icon">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="m2.5 3.5 2 .5 2.3 10a2 2 0 0 0 2 1.5h8.6a2 2 0 0 0 2-1.5l1.8-7.5H5.1"/>
+      <circle cx="9" cy="20" r="1"/>
+      <circle cx="18" cy="20" r="1"/>
+    </svg>
+    <span class="cart-badge" aria-hidden="true" hidden></span>
+  </template>
 </body>
 </html>
