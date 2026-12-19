@@ -5,7 +5,7 @@ const cartPath = "/api/offering/v1/cart";
 const cartLabel = "Open Cart";
 const membershipPriority = { resident: 0, non_resident: 1 };
 
-export async function customerScreen(content, offering, fixture) {
+export async function customerScreen(content, offering, fixture, header) {
   const { memberships } = await request("/api/app/v1/onboarding/memberships");
   if (!memberships.length) {
     content.append(element("p", "Join a Zonity to see which suppliers deliver there."), link("Find a Zonity", "/app/discover"));
@@ -22,6 +22,8 @@ export async function customerScreen(content, offering, fixture) {
   const current = element("section", undefined, { ariaLabel: "Available suppliers" });
   content.append(controls, current);
   async function selectZone() {
+    const membership = memberships.find(member => member.zone_id === zone.value);
+    header.setContext(membership?.membership_type, membership?.name);
     current.replaceChildren();
     const shelf = element("div");
     current.append(shelf);

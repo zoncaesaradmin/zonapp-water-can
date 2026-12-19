@@ -153,14 +153,20 @@ export function fixtureAPI(audience, fixtureCase) {
     }
 
     if (audience === "provider") {
-      const providerID = data?.provider_id ?? route.searchParams.get("provider_id") ?? primarySupplier.id;
+      const requested = route.searchParams.get("provider_id");
+      if (route.pathname === "/api/provider/v1/provider/me") {
+        if (requested && !suppliers.some(supplier => supplier.id === requested)) throw new RequestError(403);
+        const selected = requested || (suppliers.length === 1 ? suppliers[0].id : undefined);
+        return {
+          selected_provider_id: selected, role: selected ? "provider-admin" : undefined,
+          providers: suppliers.map(supplier => ({ ...supplier, provider_type: "external", active: true }))
+        };
+      }
+      const providerID = data?.provider_id ?? requested ?? primarySupplier.id;
       if (!suppliers.some(supplier => supplier.id === providerID)) throw new RequestError(404);
       const providerItems = state.items.filter(item => item.provider_id === providerID);
       if (!offeringEnabled && route.pathname.startsWith("/api/provider/v1/offering/menu-")) throw new RequestError(404);
       switch (route.pathname) {
-      case "/api/provider/v1/provider/me":
-        return { selected_provider_id: providerID, role: "provider-admin",
-          providers: suppliers.map(supplier => ({ ...supplier, provider_type: "external", active: true })) };
       case "/api/provider/v1/offering/menu-items": {
         if (method === "GET") return { items: providerItems };
         const item = providerItems.find(item => item.id === data.id);

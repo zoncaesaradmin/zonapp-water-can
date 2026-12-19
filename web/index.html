@@ -4,20 +4,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Water Can</title>
+  <link rel="stylesheet" href="workspace-header/header.css">
   <link rel="stylesheet" href="style.css">
   <script type="module" src="app.js"></script>
 </head>
 <body>
   <a class="skip" href="#content">Skip to content</a>
+  <header id="workspace-header"></header>
   <main>
-    <header>
-      <h1>Water Can</h1>
-      <a id="back">Back to workspace</a>
-    </header>
+    <h1>Water Can</h1>
     <p id="status" role="status"></p>
     <p id="problem" role="alert"></p>
     <div id="fixture-controls"></div>
-    <section id="content" aria-label="Water Can workspace"></section>
+    <section id="content" aria-label="Water Can workspace" tabindex="-1"></section>
   </main>
 </body>
 </html>

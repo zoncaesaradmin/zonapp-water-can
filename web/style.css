@@ -1,15 +1,16 @@
 :root {
   font: 1rem/1.5 system-ui, sans-serif;
-  color: #292622;
-  background: #f8f7f3;
-  --accent: #782c49;
-  --border: #d8dcd2;
+  color: var(--workspace-ink);
+  background: var(--workspace-bg);
+  --accent: var(--workspace-primary);
+  --border: var(--workspace-border);
+  --zonapp-content-width: 53rem;
+  --zonapp-page-gutter: clamp(1.25rem, 4vw, 2.5rem);
   accent-color: var(--accent);
 }
 body { margin: 0; }
-main { max-width: 53rem; margin-inline: auto; padding: clamp(1rem, 4vw, 2.5rem); }
-header { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .35rem 1.25rem; border-bottom: 1px solid var(--border); padding-bottom: 1rem; }
-h1 { margin: 0; font-size: clamp(1.7rem, 5vw, 2.6rem); line-height: 1.2; }
+main { max-width: var(--zonapp-content-width); margin-inline: auto; padding: var(--zonapp-page-gutter); }
+h1 { margin: 0; font-size: var(--workspace-type-page-title); line-height: 1.2; }
 h2, h3 { margin: 0 0 .55rem; line-height: 1.35; }
 h2 { font-size: 1.23rem; }
 h3 { font-size: 1.06rem; }
@@ -31,7 +32,7 @@ input, button, select, textarea { font: inherit; }
 input, select, textarea { box-sizing: border-box; border: 1px solid #7a8174; border-radius: .4rem; width: min(100%, 25rem); display: block; min-height: 44px; padding: .4rem .55rem; }
 textarea { min-height: 5rem; }
 button, .action { display: inline-flex; align-items: center; box-sizing: border-box; border: 1px solid var(--accent); border-radius: .5rem; background: var(--accent); color: white; min-height: 44px; padding: .5rem .8rem; text-decoration: none; font: inherit; }
-button[hidden] { display: none; }
+button[hidden], .action[hidden] { display: none; }
 .secondary { background: white; color: var(--accent); }
 button:not(:disabled) { cursor: pointer; }
 button:disabled { opacity: .62; }

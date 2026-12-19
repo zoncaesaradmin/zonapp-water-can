@@ -12,38 +12,45 @@ const transitions = {
   accepted: [["Complete delivery", "fulfilled"], ["Cancel order", "cancelled"]]
 };
 
-export async function providerScreen(content, offering) {
-  const context = await request(providerContext);
-  const providers = context.providers.filter(provider => provider.active && provider.provider_type === "external");
-  if (!providers.length) {
-    content.append(element("p", "Water Can is available to external providers."), link("Open provider profile", "/provider/profile"));
+export async function providerScreen(content, offering, header) {
+  const requested = new URLSearchParams(location.search).get("provider_id");
+  let context;
+  try {
+    context = await request(url(providerContext, { provider_id: requested }));
+  } catch (error) {
+    if (!requested || (error.status !== 403 && error.status !== 404)) throw error;
+    content.append(element("p", "This business is unavailable. Open Water Can from your provider workspace."));
     return;
   }
-  const selector = element("div", undefined, { className: "panel" });
-  const business = field(selector, "Business", "select");
-  option(business, "", "Choose a business");
-  for (const provider of providers) option(business, provider.id, provider.name);
-  const preferred = new URLSearchParams(location.search).get("provider_id");
-  business.value = providers.find(provider => provider.id === preferred)?.id ?? (providers.length === 1 ? providers[0].id : "");
-  const navigation = element("nav", undefined, { className: "actions", ariaLabel: "Provider setup" });
-  navigation.append(link("Offering access", "/provider/offerings"), link("Zonities we serve", "/provider/zonities"));
-  selector.append(navigation);
-  const area = element("div");
-  content.append(selector, area);
-  async function changeBusiness() {
-    area.replaceChildren();
-    if (!business.value) return;
-    const panel = element("div");
-    area.append(panel);
-    const id = business.value;
-    const verified = await request(url(providerContext, { provider_id: id }));
-    if (verified.selected_provider_id !== id || !verified.providers.some(provider => provider.id === id && provider.active && provider.provider_type === "external")) {
-      throw new Error("The selected business is no longer available.");
-    }
-    await businessWorkspace(panel, id, offering, verified.role);
+
+  const eligible = provider => provider.active && provider.provider_type === "external";
+  const providers = context.providers.filter(eligible);
+  if (!requested && !context.selected_provider_id && providers.length === 1) {
+    context = await request(url(providerContext, { provider_id: providers[0].id }));
   }
-  business.onchange = () => run(null, changeBusiness);
-  await changeBusiness();
+  const selected = context.providers.find(provider => provider.id === context.selected_provider_id);
+  if (requested && selected?.id !== requested) {
+    content.append(element("p", "This business is unavailable. Open Water Can from your provider workspace."));
+    return;
+  }
+  if (selected ? !eligible(selected) : !providers.length) {
+    content.append(element("p", "Water Can is available to active external providers."),
+      link("Open provider profile", url("/provider/profile", { provider_id: selected?.id })));
+    return;
+  }
+  if (!selected) {
+    content.append(element("p", "Select a business in your provider workspace, then open Water Can."));
+    return;
+  }
+
+  const scope = { provider_id: selected.id };
+  header.setBack(url("/provider", scope));
+  header.setContext(context.role, selected.name);
+  const navigation = element("nav", undefined, { className: "actions", ariaLabel: "Provider setup" });
+  if (providers.length > 1) navigation.append(link("Switch business", "/provider", "action secondary"));
+  navigation.append(link("Offering access", url("/provider/offerings", scope)), link("Zonities we serve", url("/provider/zonities", scope)));
+  content.append(navigation);
+  await businessWorkspace(content, selected.id, offering, context.role);
 }
 
 async function businessWorkspace(panel, provider, offering, role) {
@@ -87,8 +94,8 @@ async function providerMenu(target, query) {
   const list = element("div");
   let items = [];
   target.append(header, shortcuts, editor, list);
-  const add = action("Add Water Can item", async () => editItem());
-  shortcuts.append(add, link("Item delivery coverage", `/provider/dashboard/${query.offering_slug}/zonities`));
+  const add = action("Add item", async () => editItem());
+  shortcuts.append(add, link("Item delivery coverage", url(`/provider/dashboard/${query.offering_slug}/zonities`, { provider_id: query.provider_id })));
 
   async function load() {
     let cursor = "";
@@ -180,7 +187,7 @@ async function providerMenu(target, query) {
     const initial = current[0];
     const form = element("form");
     const creationID = initial ? "" : [...crypto.getRandomValues(new Uint8Array(16))].map(byte => byte.toString(16).padStart(2, "0")).join("");
-    form.append(element("h3", initial ? "Edit Water Can item" : "Add Water Can item"));
+    form.append(element("h3", initial ? "Edit Water Can item" : "Add item"));
     const name = field(form, "Item name", "input", { required: true, maxLength: 160, value: initial?.name ?? "" });
     const description = field(form, "Description", "textarea", { maxLength: 2000, value: initial?.description ?? "" });
     const fieldset = element("fieldset", undefined, { className: "variants" });

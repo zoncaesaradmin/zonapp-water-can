@@ -4,9 +4,9 @@ Water Can is one Zonapp with a customer screen and a provider screen. Customers
 choose a delivery Zonity and a supplier, add a water variant to the platform
 cart, and finish the order in the shared checkout. Providers edit and delete
 Water Can items, publish variants, and fulfill Water Can orders. **Item delivery
-coverage** opens the shared coverage screen. Choose the same business there if
-the platform prompts for a selection. Offering participation stays in the
-shared provider workspace.
+coverage** opens the shared coverage screen for the same business. The provider
+workspace supplies the business when it opens Water Can. Use **Switch business**
+to return there when you have access to multiple suppliers.
 
 The app's browser calls the existing platform APIs using each audience's
 same-origin session. The platform owns provider roles, geographic eligibility,
@@ -43,7 +43,7 @@ Open the printed customer and provider URLs in the same browser profile.
 1. Click **Sign in as fixture customer**. Add a refill and place a fixture
    order from **Open Cart**.
 2. Click **Sign in as fixture provider**. The order is visible in the queue.
-   Accept it and complete delivery. Use **Add Water Can item** to try editing
+   Accept it and complete delivery. Use **Add item** to try editing
    the fixture menu.
 
 The kit switches audience when you sign in to the other screen. Fixture data
@@ -64,6 +64,9 @@ In **Two suppliers**, choose **Lakeview Residency, HSR Layout** to switch
 between the menus from Southside Water Supply and Blue Spring Water Depot.
 The fixture cart groups items by supplier. Checkout places a separate order
 in each supplier’s queue.
+To open those provider queues in the preview, append
+`?provider_id=fixture-water-supply` or `?provider_id=fixture-blue-spring`
+to the provider URL.
 
 Use **Reset fixture** to clear the saved carts and orders and restore the
 sample menu in this browser. The selected case and fixture sign-in carry

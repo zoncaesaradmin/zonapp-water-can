@@ -42,6 +42,8 @@ test("orders Water Can variants and fulfills the fixture order", async ({ page }
   await expect(page.getByRole("button", { name: "Open Cart", exact: true })).toBeVisible();
 
   await signIn(page, "provider");
+  await expect(page.getByRole("combobox", { name: "Business" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Switch business" })).toHaveCount(0);
   const orders = page.getByRole("region", { name: "Water Can orders" });
   await expect(orders.getByRole("listitem")).toHaveText(["1 × Water refill · 10 L", "1 × New water can · 20 L"]);
   await page.getByRole("button", { name: "Accept order" }).click();
@@ -110,11 +112,11 @@ test("switches fixture cases in the preview without losing the demo cart", async
   await signIn(page, "provider");
   await expect(picker).toHaveValue("offering-disabled");
   await expect(page.getByText("Enable Water Can access for this business to edit its menu.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Add Water Can item" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Add item", exact: true })).toBeHidden();
 
   await picker.selectOption("ready");
   await apply.click();
-  await expect(page.getByRole("button", { name: "Add Water Can item" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add item", exact: true })).toBeVisible();
   await signIn(page, "customer");
   await expect(picker).toHaveValue("ready");
   await expect(page.getByRole("button", { name: "Open Cart (1)", exact: true })).toBeVisible();
@@ -161,18 +163,52 @@ test("switches supplier menus, groups cart items, and routes orders to each supp
   await expect(page.getByText("Fixture order placed.", { exact: false })).toBeVisible();
 
   await signIn(page, "provider");
-  const business = page.getByRole("combobox", { name: "Business" });
+  const providerApp = "/provider/mini-apps/water-can/";
+  const home = page.getByRole("link", { name: "Provider workspace", exact: true });
   const orders = page.getByRole("region", { name: "Water Can orders" });
-  await business.selectOption({ label: "Southside Water Supply" });
+  await expect(page.getByText("Select a business in your provider workspace, then open Water Can.")).toBeVisible();
+  await expect(home).toHaveAttribute("href", "/provider");
+  await expect(orders).toHaveCount(0);
+  await page.goto(providerApp + "?provider_id=fixture-water-supply");
+  await expect(page.getByRole("combobox", { name: "Business" })).toHaveCount(0);
+  await expect(home).toHaveAttribute("href", "/provider?provider_id=fixture-water-supply");
+  await expect(page.getByRole("link", { name: "Switch business" })).toHaveAttribute("href", "/provider");
   await expect(orders.getByRole("article")).toHaveCount(1);
   await expect(orders.getByRole("listitem")).toHaveText(["1 × Water refill · 10 L"]);
   await orders.getByRole("button", { name: "Accept order" }).click();
   await expect(orders.getByRole("button", { name: "Complete delivery" })).toBeVisible();
-  await business.selectOption({ label: "Blue Spring Water Depot" });
+  await page.goto(providerApp + "?provider_id=fixture-blue-spring");
+  await expect(home).toHaveAttribute("href", "/provider?provider_id=fixture-blue-spring");
   await expect(orders.getByRole("article")).toHaveCount(1);
   await expect(orders.getByRole("listitem")).toHaveText(["1 × Purified water refill · 12 L"]);
   await expect(orders.getByRole("button", { name: "Accept order" })).toBeVisible();
   await expect(orders.getByRole("button", { name: "Complete delivery" })).toBeHidden();
+  await page.goto(providerApp + "?provider_id=unavailable-business");
+  await expect(page.getByText("This business is unavailable.", { exact: false })).toBeVisible();
+  await expect(orders).toHaveCount(0);
+  await expect(home).toHaveAttribute("href", "/provider");
+});
+
+test("offers provider sign-in when the appliance session has expired", async ({ page }) => {
+  await page.route("**/api/provider/v1/auth/session", route => route.fulfill({ status: 401, json: {} }));
+  await page.route("**/provider/mini-apps/water-can/fixture.mjs", route => route.fulfill({ status: 404 }));
+  await page.goto("/provider/mini-apps/water-can/");
+  await expect(page.getByRole("link", { name: "Sign in as provider" })).toHaveAttribute("href", "/provider/login");
+});
+
+test("links an internal provider back to their scoped profile", async ({ page }) => {
+  await page.route("**/api/provider/v1/auth/session", route => route.fulfill({ json: { authenticated: true } }));
+  await page.route("**/api/provider/v1/applications/water-can/workspace", route =>
+    route.fulfill({ json: { fixture: false, offering_slug: "water-can" } }));
+  await page.route("**/api/provider/v1/provider/me?provider_id=internal", route => route.fulfill({ json: {
+    providers: [{ id: "internal", name: "Lakeview Administration", provider_type: "internal", active: true }],
+    selected_provider_id: "internal", role: "provider-admin"
+  } }));
+
+  await page.goto("/provider/mini-apps/water-can/?provider_id=internal");
+  await expect(page.getByText("Water Can is available to active external providers.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open provider profile" })).toHaveAttribute("href", "/provider/profile?provider_id=internal");
+  await expect(page.getByRole("region", { name: "Water Can orders" })).toHaveCount(0);
 });
 
 test("resets both demo carts, orders, and menu changes in the same preview", async ({ page }, testInfo) => {
@@ -231,7 +267,7 @@ test("confirms item deletion and links to platform item coverage", async ({ page
   await signIn(page, "provider");
   const menu = page.getByRole("region", { name: "Water Can menu management" });
   await expect(menu.getByRole("link", { name: "Item delivery coverage" }))
-    .toHaveAttribute("href", "/provider/dashboard/water-can/zonities");
+    .toHaveAttribute("href", "/provider/dashboard/water-can/zonities?provider_id=fixture-water-supply");
   const remove = menu.getByRole("button", { name: "Delete item Water refill" });
   await remove.click();
   const dialog = page.getByRole("dialog", { name: "Delete Water Can item?" });
@@ -243,7 +279,7 @@ test("confirms item deletion and links to platform item coverage", async ({ page
   await dialog.getByRole("button", { name: "Delete item" }).click();
   await expect(menu.getByRole("heading", { name: "Water refill", exact: true })).toHaveCount(0);
   await expect(menu.getByRole("heading", { name: "New water can", exact: true })).toBeVisible();
-  await expect(menu.getByRole("button", { name: "Add Water Can item" })).toBeFocused();
+  await expect(menu.getByRole("button", { name: "Add item", exact: true })).toBeFocused();
   await page.reload();
   await expect(menu.getByRole("heading", { name: "Water can with tap", exact: true })).toBeVisible();
   await expect(menu.getByRole("heading", { name: "Water refill", exact: true })).toHaveCount(0);

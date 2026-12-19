@@ -53,6 +53,7 @@ func routes(fixture bool) http.Handler {
 	for audience, workspace := range map[sdk.Audience]string{sdk.Customer: "/app", sdk.Provider: "/provider"} {
 		prefix := workspace + "/mini-apps/" + offering + "/"
 		mux.Handle("GET "+prefix, http.StripPrefix(prefix, http.FileServer(http.FS(web))))
+		sdk.RegisterWorkspaceHeader(mux, prefix)
 		api := "/api/" + string(audience) + "/v1/applications/" + offering + "/"
 		mux.HandleFunc("GET "+api+"workspace", func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Cache-Control", "private, no-store")
