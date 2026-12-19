@@ -73,8 +73,11 @@ test("prioritizes Resident Zonities and supports a selected Zonity link", async 
   ]);
   const cart = page.getByRole("link", { name: "Open Cart", exact: true });
   await expect(zone).toHaveValue("home");
+  const header = page.getByRole("banner");
+  await expect(header).toContainText("Resident · Lakeview Residency");
   await expect(cart).toHaveAttribute("href", "/app/cart?zone_id=home");
   await zone.selectOption("visiting");
+  await expect(header).toContainText("Non-resident · Market Court");
   await expect(cart).toHaveAttribute("href", "/app/cart?zone_id=visiting");
 
   await page.goto("/app/mini-apps/water-can/?zone_id=visiting");
@@ -164,7 +167,8 @@ test("switches supplier menus, groups cart items, and routes orders to each supp
 
   await signIn(page, "provider");
   const providerApp = "/provider/mini-apps/water-can/";
-  const home = page.getByRole("link", { name: "Provider workspace", exact: true });
+  const header = page.getByRole("banner");
+  const home = header.getByRole("link", { name: "Back to Dashboard", exact: true });
   const orders = page.getByRole("region", { name: "Water Can orders" });
   await expect(page.getByText("Select a business in your provider workspace, then open Water Can.")).toBeVisible();
   await expect(home).toHaveAttribute("href", "/provider");
@@ -172,6 +176,7 @@ test("switches supplier menus, groups cart items, and routes orders to each supp
   await page.goto(providerApp + "?provider_id=fixture-water-supply");
   await expect(page.getByRole("combobox", { name: "Business" })).toHaveCount(0);
   await expect(home).toHaveAttribute("href", "/provider?provider_id=fixture-water-supply");
+  await expect(header).toContainText("Admin · Southside Water Supply");
   await expect(page.getByRole("link", { name: "Switch business" })).toHaveAttribute("href", "/provider");
   await expect(orders.getByRole("article")).toHaveCount(1);
   await expect(orders.getByRole("listitem")).toHaveText(["1 × Water refill · 10 L"]);
@@ -179,6 +184,7 @@ test("switches supplier menus, groups cart items, and routes orders to each supp
   await expect(orders.getByRole("button", { name: "Complete delivery" })).toBeVisible();
   await page.goto(providerApp + "?provider_id=fixture-blue-spring");
   await expect(home).toHaveAttribute("href", "/provider?provider_id=fixture-blue-spring");
+  await expect(header).toContainText("Admin · Blue Spring Water Depot");
   await expect(orders.getByRole("article")).toHaveCount(1);
   await expect(orders.getByRole("listitem")).toHaveText(["1 × Purified water refill · 12 L"]);
   await expect(orders.getByRole("button", { name: "Accept order" })).toBeVisible();
@@ -187,6 +193,7 @@ test("switches supplier menus, groups cart items, and routes orders to each supp
   await expect(page.getByText("This business is unavailable.", { exact: false })).toBeVisible();
   await expect(orders).toHaveCount(0);
   await expect(home).toHaveAttribute("href", "/provider");
+  await expect(header).not.toContainText("Blue Spring Water Depot");
 });
 
 test("offers provider sign-in when the appliance session has expired", async ({ page }) => {
