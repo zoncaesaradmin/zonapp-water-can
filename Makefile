@@ -1,9 +1,15 @@
-KIT ?= ../zonapp-kit-v1
+KIT ?= $(if $(ZON_WS),$(ZON_WS)/zonapp-kit)
 SUBMISSION := release/$(TARGET_ARCH)
 
-.PHONY: test package
+.PHONY: check-kit test package
 
-test:
+check-kit:
+	@if [ -z "$(KIT)" ] || [ ! -f "$(KIT)/kit.mjs" ]; then \
+		echo 'Set KIT to an extracted Zonapp Kit or set ZON_WS to the workspace containing zonapp-kit.' >&2; \
+		exit 2; \
+	fi
+
+test: check-kit
 	go test ./...
 	go vet ./...
 	for script in web/*.js fixture.mjs; do node --check "$$script" || exit; done

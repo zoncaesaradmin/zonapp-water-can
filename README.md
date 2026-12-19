@@ -16,11 +16,11 @@ screens and their scoped workspace endpoint.
 ## Develop with the public kit
 
 Install Go 1.26 and Node.js 22 or later. Download
-[Zonapp Kit 1.0.2](https://zonity.in/downloads/zonapp-kit/1.0.2/zonapp-kit-v1.tar.gz)
-and its [SHA-256 checksum](https://zonity.in/downloads/zonapp-kit/1.0.2/zonapp-kit-v1.tar.gz.sha256).
-Run `shasum -a 256 -c zonapp-kit-v1.tar.gz.sha256` before unpacking it. Place the
-extracted `zonapp-kit-v1` directory next to this repository, or set `KIT` to
-its location when running Make and use that location for the fixture command.
+[Zonapp Kit 1.0.4](https://zonity.in/downloads/zonapp-kit/1.0.4/zonapp-kit-v1.tar.gz)
+and its [SHA-256 checksum](https://zonity.in/downloads/zonapp-kit/1.0.4/zonapp-kit-v1.tar.gz.sha256).
+Run `shasum -a 256 -c zonapp-kit-v1.tar.gz.sha256` before unpacking it.
+For standalone development, export `KIT` with the extracted directory path.
+In a maintainer workspace, export `ZON_WS` to use `$ZON_WS/zonapp-kit` by default.
 The app compiles the kit's `miniapp/sdk` source from the checked-in `miniapp-sdk/`
 directory.
 
@@ -34,7 +34,8 @@ ZONAPP_LOCAL_FIXTURE=1 ZONAPP_LISTEN_ADDR=127.0.0.1:8081 go run .
 In a second terminal:
 
 ```sh
-node ../zonapp-kit-v1/kit.mjs run openapi.json 8081 8082
+kit_dir="${KIT:-${ZON_WS:?Set KIT or ZON_WS}/zonapp-kit}"
+node "$kit_dir/kit.mjs" run openapi.json 8081 8082
 ```
 
 For the local demo, use the same browser profile:

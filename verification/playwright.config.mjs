@@ -3,7 +3,9 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const appDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const kit = resolve(appDir, process.env.KIT ?? "../zonapp-kit-v1", "kit.mjs");
+const kitDir = process.env.KIT || (process.env.ZON_WS && resolve(process.env.ZON_WS, "zonapp-kit"));
+if (!kitDir) throw new Error("Set KIT to an extracted Zonapp Kit or set ZON_WS to the workspace containing zonapp-kit.");
+const kit = resolve(appDir, kitDir, "kit.mjs");
 
 export default defineConfig({
   testDir: ".",
