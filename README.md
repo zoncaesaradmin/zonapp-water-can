@@ -16,19 +16,20 @@ screens and their scoped workspace endpoint.
 ## Develop with the public kit
 
 Install Go 1.26 and Node.js 22 or later. Download
-[Zonapp Kit 1.0.4](https://zonity.in/downloads/zonapp-kit/1.0.4/zonapp-kit-v1.tar.gz)
-and its [SHA-256 checksum](https://zonity.in/downloads/zonapp-kit/1.0.4/zonapp-kit-v1.tar.gz.sha256).
+Zonapp Kit 1.0.6 or later and its SHA-256 checksum from the
+[Developers page](https://zonity.in/developers/).
 Run `shasum -a 256 -c zonapp-kit-v1.tar.gz.sha256` before unpacking it.
 For standalone development, export `KIT` with the extracted directory path.
 In a maintainer workspace, export `ZON_WS` to use `$ZON_WS/zonapp-kit` by default.
-The app compiles the kit's `miniapp/sdk` source from the checked-in `miniapp-sdk/`
-directory.
+The app's `make test`, `make run`, and `make package` commands call
+`build-app.sh` from the selected kit. The script uses the kit's Go SDK directly,
+so the next build picks up a refreshed kit.
 
 In one terminal, from this repository:
 
 ```sh
 make test
-ZONAPP_LOCAL_FIXTURE=1 ZONAPP_LISTEN_ADDR=127.0.0.1:8081 go run .
+ZONAPP_LOCAL_FIXTURE=1 ZONAPP_LISTEN_ADDR=127.0.0.1:8081 make run
 ```
 
 In a second terminal:
