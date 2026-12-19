@@ -63,7 +63,7 @@ npm --prefix verification test
 
 ## Package and run on the appliance
 
-Run `make package TARGET_ARCH=amd64` with a running Linux Podman engine.
+Run `make package` with a running Linux Podman engine to build for AMD64.
 Use `TARGET_ARCH=arm64` for an ARM64 appliance. The image, descriptor and
 OpenAPI files in `release/<architecture>/` form one submission. For asset
 names, publishing, and lock updates, follow the
