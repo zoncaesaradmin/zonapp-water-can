@@ -2,7 +2,7 @@ import { action, element, field, link, money, option, request, run, url } from "
 
 const menusPath = "/api/offering/v1/menus";
 const cartPath = "/api/offering/v1/cart";
-const cartLabel = "Open Cart";
+const cartLabel = "Cart";
 const membershipPriority = { resident: 0, non_resident: 1 };
 
 export async function customerScreen(content, offering, fixture, cartShortcut) {
@@ -25,9 +25,9 @@ async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut) {
   const suppliers = element("div");
   const selection = element("section", undefined, { ariaLabel: "Water Can menu" });
   const cartControl = fixture
-    ? action("", () => fixtureCart(selection, zoneID, loadCart, setCartCount), "header-control")
-    : link("", url("/app/cart", { zone_id: zoneID }), "header-control");
-  cartControl.append(document.querySelector("#cart-icon").content.cloneNode(true));
+    ? action("", () => fixtureCart(selection, zoneID, loadCart, setCartCount), "header-control cart-control")
+    : link("", url("/app/cart", { zone_id: zoneID }), "header-control cart-control");
+  cartControl.append(document.querySelector("#cart-content").content.cloneNode(true));
   const badge = cartControl.querySelector(".cart-badge");
   setCartCount(0);
   cartShortcut.replaceChildren(cartControl);

@@ -40,7 +40,7 @@ KIT=../appliance-code/mini-apps/kit make preview
 
 Open the printed customer and provider URLs in the same browser profile.
 
-1. Click **Sign in as fixture customer**. Add a refill and use the cart icon
+1. Click **Sign in as fixture customer**. Add a refill and use **Cart**
    in the header to place a fixture order.
 2. Click **Sign in as fixture provider**. The order is visible in the queue.
    Accept it and complete delivery. Use **Add item** to try editing
@@ -48,7 +48,7 @@ Open the printed customer and provider URLs in the same browser profile.
 
 The kit switches audience when you sign in to the other screen. Fixture data
 is stored in the test browser profile. The fixture provider starts with an
-active business and a published menu. On the appliance, the cart icon opens
+active business and a published menu. On the appliance, **Cart** opens
 the shared checkout.
 
 To use the same browser storage on each run, set `ZONAPP_PREVIEW_PORT` to a

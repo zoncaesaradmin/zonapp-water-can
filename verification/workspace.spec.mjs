@@ -36,9 +36,9 @@ test("orders Water Can variants and fulfills the fixture order", async ({ page }
   await expect(quantities.filter({ hasText: /^1$/ })).toHaveCount(1);
   await page.goto(customerApp);
   await expect(quantities.filter({ hasText: /^1$/ })).toHaveCount(2);
-  await page.getByRole("button", { name: "Open Cart (2)", exact: true }).click();
+  await page.getByRole("button", { name: "Cart (2)", exact: true }).click();
   await page.getByRole("button", { name: "Place fixture order" }).click();
-  await expect(page.getByRole("button", { name: "Open Cart", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cart", exact: true })).toBeVisible();
 
   await signIn(page, "provider");
   await expect(page.getByRole("combobox", { name: "Business" })).toHaveCount(0);
@@ -69,13 +69,14 @@ test("uses the selected Zonity or defaults to the first resident membership with
 
   await signIn(page, "customer");
   const header = page.getByRole("banner");
-  const cart = header.getByRole("link", { name: "Open Cart", exact: true });
+  const cart = header.getByRole("link", { name: "Cart", exact: true });
   const home = header.getByRole("link", { name: "Back to Dashboard", exact: true });
   await expect(home.locator("img")).toHaveJSProperty("naturalWidth", 1024);
   await expect(cart).toHaveAttribute("href", "/app/cart?zone_id=home");
   await expect(home).toHaveAttribute("href", "/app");
   await expect(home).toHaveText("");
-  await expect(cart).toHaveText("0");
+  await expect(cart.getByText("Cart", { exact: true })).toBeVisible();
+  await expect(cart.locator("svg")).toBeVisible();
   await expect(cart.locator(".cart-badge")).toBeHidden();
   await expect(page.getByLabel("Delivery Zonity")).toHaveCount(0);
   await expect(page.getByText("Lakeview Residency")).toHaveCount(0);
@@ -98,17 +99,17 @@ test("switches fixture cases in the preview without losing the demo cart", async
   const apply = page.getByRole("button", { name: "Apply case" });
   await expect(picker).toHaveValue("ready");
   await page.getByRole("button", { name: "Add one Water refill · 10 L" }).click();
-  await expect(page.getByRole("button", { name: "Open Cart (1)", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cart (1)", exact: true })).toBeVisible();
 
   await picker.selectOption("no-zonity");
   await apply.click();
   await expect(page.getByRole("link", { name: "Find a Zonity" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Open Cart" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Cart" })).toHaveCount(0);
 
   await picker.selectOption("no-coverage");
   await apply.click();
   await expect(page.getByText("No suppliers serve Water Can in this Zonity yet.")).toBeVisible();
-  await page.getByRole("button", { name: "Open Cart", exact: true }).click();
+  await page.getByRole("button", { name: "Cart", exact: true }).click();
   await expect(page.getByText("Your fixture cart is empty.")).toBeVisible();
 
   await picker.selectOption("offering-disabled");
@@ -123,7 +124,7 @@ test("switches fixture cases in the preview without losing the demo cart", async
   await expect(page.getByRole("button", { name: "Add item", exact: true })).toBeVisible();
   await signIn(page, "customer");
   await expect(picker).toHaveValue("ready");
-  await expect(page.getByRole("button", { name: "Open Cart (1)", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cart (1)", exact: true })).toBeVisible();
 });
 
 test("switches supplier menus, groups cart items, and routes orders to each supplier", async ({ page }, testInfo) => {
@@ -139,19 +140,19 @@ test("switches supplier menus, groups cart items, and routes orders to each supp
   await supplier.selectOption({ label: "Southside Water Supply" });
   await expect(menu.getByRole("heading", { name: "Southside Water Supply" })).toBeVisible();
   await menu.getByRole("button", { name: "Add one Water refill · 10 L" }).click();
-  await expect(page.getByRole("button", { name: "Open Cart (1)", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cart (1)", exact: true })).toBeVisible();
 
   await supplier.selectOption({ label: "Blue Spring Water Depot" });
   await expect(menu.getByRole("heading", { name: "Blue Spring Water Depot" })).toBeVisible();
   await expect(menu.getByRole("heading", { level: 3 })).toHaveText(["Purified water refill · 12 L", "Dispenser water can · 20 L"]);
   await menu.getByRole("button", { name: "Add one Purified water refill · 12 L" }).click();
-  await expect(page.getByRole("button", { name: "Open Cart (2)", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cart (2)", exact: true })).toBeVisible();
 
   await page.goto(`${customerApp}?zone_id=fixture-market-court`);
   await expect(menu.getByRole("heading", { name: "Southside Water Supply" })).toBeVisible();
   await expect(supplier).toBeHidden();
   await page.goto(customerApp);
-  const cart = page.getByRole("banner").getByRole("button", { name: "Open Cart (2)", exact: true });
+  const cart = page.getByRole("banner").getByRole("button", { name: "Cart (2)", exact: true });
   await expect(cart.locator(".cart-badge")).toHaveText("2");
   await supplier.selectOption({ label: "Southside Water Supply" });
   await expect(menu.getByRole("status", { name: "Quantity in cart for Water refill · 10 L" })).toHaveText("1");
@@ -223,16 +224,16 @@ test("resets both demo carts, orders, and menu changes in the same preview", asy
   test.skip(!testInfo.config.metadata.fixtureCases, "Requires a kit with fixture cases.");
   await signIn(page, "customer");
   await page.getByRole("button", { name: "Add one Water refill · 5 L" }).click();
-  await page.getByRole("button", { name: "Open Cart (1)", exact: true }).click();
+  await page.getByRole("button", { name: "Cart (1)", exact: true }).click();
   await page.getByRole("button", { name: "Place fixture order" }).click();
   await expect(page.getByText("Fixture order placed.", { exact: false })).toBeVisible();
   await page.reload();
 
   await page.getByRole("button", { name: "Add one Water refill · 10 L" }).click();
-  await expect(page.getByRole("button", { name: "Open Cart (1)", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cart (1)", exact: true })).toBeVisible();
   await page.goto(`${customerApp}?zone_id=fixture-market-court`);
   await page.getByRole("button", { name: "Add one Water refill · 15 L" }).click();
-  await expect(page.getByRole("button", { name: "Open Cart (1)", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cart (1)", exact: true })).toBeVisible();
 
   await signIn(page, "provider");
   const orders = page.getByRole("region", { name: "Water Can orders" });
@@ -264,10 +265,10 @@ test("resets both demo carts, orders, and menu changes in the same preview", asy
   await Promise.all([page.waitForEvent("load"), apply.click()]);
   await signIn(page, "customer");
   await expect(page.getByRole("heading", { name: "New water can · 20 L" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Open Cart", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cart", exact: true })).toBeVisible();
   await page.goto(`${customerApp}?zone_id=fixture-market-court`);
   await expect(page.getByRole("heading", { name: "New water can · 20 L" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Open Cart", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cart", exact: true })).toBeVisible();
 });
 
 test("confirms item deletion in the provider menu", async ({ page }) => {
