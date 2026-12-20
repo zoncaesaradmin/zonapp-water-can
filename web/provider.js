@@ -1,5 +1,6 @@
 import { action, announce, element, field, link, money, option, request, run, url } from "./workspace.js";
 import { currencyScale, editCustomerAdjustment, editZonityPrice } from "./pricing.js";
+import { confirmDelivery, showKhata } from "./khata.js";
 
 const providerContext = "/api/provider/v1/provider/me";
 const commerce = "/api/provider/v1/offering";
@@ -245,7 +246,8 @@ async function providerMenu(target, query) {
 }
 
 async function providerOrders(target, query, canFulfill, canManage) {
-  target.append(element("h2", "Water Can orders"));
+  const orderHeading = element("h2", "Water Can orders", { tabIndex: -1 });
+  target.append(orderHeading);
   if (!canFulfill) target.append(element("p", "A provider administrator or operator can update order status."));
   const status = field(target, "Order status", "select");
   option(status, "", "All statuses");
@@ -273,24 +275,32 @@ async function providerOrders(target, query, canFulfill, canManage) {
       const card = element("article");
       const receipt = order.purchase_id || order.id;
       card.append(element("h3", `Order ${receipt.slice(-8)}`), element("p", labels[order.status] ?? order.status),
-        element("strong", money(order.total_minor, order.currency)));
+        element("strong", order.delivered_total_minor == null ? money(order.total_minor, order.currency)
+          : `Delivery charge ${money(order.delivered_total_minor, order.currency)}`));
       if (order.fulfillment_details) card.append(element("p", order.fulfillment_details));
       const lines = element("ul");
-      for (const line of order.lines) lines.append(element("li", `${line.quantity} × ${line.offering_name}`));
+      for (const line of order.lines) lines.append(element("li", line.delivered_quantity == null
+        ? `${line.quantity} × ${line.offering_name}`
+        : `${line.offering_name} · ${line.delivered_quantity} of ${line.quantity} delivered`));
       card.append(lines);
       const controls = element("div", undefined, { className: "actions" });
+      const scope = { provider_id: query.provider_id, order_id: order.id };
+      const khata = action("Customer khata", () => showKhata(khata, scope, canManage, order));
+      controls.append(khata);
       if (canManage) {
         const rate = action("Customer adjustment", () => editCustomerAdjustment(query.provider_id, order, rate));
         controls.append(rate);
       }
       for (const [name, next] of (canFulfill ? transitions[order.status] : undefined) ?? []) {
-        controls.append(action(name, async () => {
+        const save = async delivered_lines => {
           await request(commerce + "/work", "PATCH", {
-            provider_id: query.provider_id, order_id: order.id, status: order.status, next_status: next
+            ...scope, status: order.status, next_status: next, delivered_lines
           });
           await load();
           announce(`Order status saved: ${labels[next]}.`);
-        }));
+        };
+        const button = action(name, () => next === "fulfilled" ? confirmDelivery(order, button, save, orderHeading) : save());
+        controls.append(button);
       }
       card.append(controls);
       list.append(card);

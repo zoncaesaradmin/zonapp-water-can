@@ -1,4 +1,5 @@
 import { action, element, field, link, money, option, request, run, url } from "./workspace.js";
+import { showKhata } from "./khata.js";
 
 const menusPath = "/api/offering/v1/menus";
 const cartPath = "/api/offering/v1/cart";
@@ -7,6 +8,10 @@ const membershipPriority = { resident: 0, non_resident: 1 };
 
 export async function customerScreen(content, offering, fixture, cartShortcut) {
   const { memberships } = await request("/api/app/v1/onboarding/memberships");
+  const khata = action("My khata", () => showKhata(khata));
+  const shortcuts = element("div", undefined, { className: "actions" });
+  shortcuts.append(khata);
+  content.append(shortcuts);
   if (!memberships.length) {
     content.append(element("p", "Join a Zonity to see which suppliers deliver there."), link("Find a Zonity", "/app/discover"));
     return;

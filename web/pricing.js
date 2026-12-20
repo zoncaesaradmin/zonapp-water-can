@@ -1,4 +1,4 @@
-import { action, announce, element, field, money, option, request, run, url } from "./workspace.js";
+import { announce, element, field, money, option, request, run, url, workspaceDialog } from "./workspace.js";
 
 const pricingPath = "/api/provider/v1/offering/menu-pricing";
 const zonitiesPath = "/api/provider/v1/offering/menu-zonities";
@@ -7,17 +7,6 @@ export function currencyScale(currency) {
   return 10 ** new Intl.NumberFormat("en-IN", { style: "currency", currency }).resolvedOptions().maximumFractionDigits;
 }
 
-function pricingDialog(title, opener) {
-  const dialog = element("dialog", undefined, { ariaLabel: title });
-  dialog.append(element("h3", title), action("Close", () => dialog.close()));
-  dialog.addEventListener("close", () => {
-    dialog.remove();
-    opener.focus();
-  });
-  document.body.append(dialog);
-  dialog.showModal();
-  return dialog;
-}
 
 function renderRate(target, price, key, customer) {
   const form = element("form");
@@ -64,7 +53,7 @@ function renderRate(target, price, key, customer) {
 export async function editCustomerAdjustment(providerID, order, opener) {
   const key = { provider_id: providerID, order_id: order.id };
   const price = await request(url(pricingPath, key));
-  const dialog = pricingDialog("Customer adjustment", opener);
+  const dialog = workspaceDialog("Customer adjustment", opener);
   const rate = element("div");
   dialog.append(rate);
   renderRate(rate, price, key, true);
@@ -72,7 +61,7 @@ export async function editCustomerAdjustment(providerID, order, opener) {
 }
 
 export async function editZonityPrice(providerID, item, opener) {
-  const dialog = pricingDialog(`Zonity price · ${item.name}${item.variant ? ` · ${item.variant}` : ""}`, opener);
+  const dialog = workspaceDialog(`Zonity price · ${item.name}${item.variant ? ` · ${item.variant}` : ""}`, opener);
   const searchForm = element("form");
   const search = field(searchForm, "Find a Zonity", "input", { type: "search", maxLength: 120 });
   const submit = element("button", "Search", { type: "submit" });

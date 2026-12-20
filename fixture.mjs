@@ -71,17 +71,57 @@ export function resetFixture() {
   localStorage.removeItem(key);
 }
 
+function fixtureMonth() {
+  return new Date(Date.now() + 19_800_000).toISOString().slice(0, 7);
+}
+
+function fixtureKhata(state, month, order) {
+  const current = fixtureMonth();
+  const selected = month || current;
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(selected) || selected.startsWith("0000") || selected > current) throw new RequestError(400);
+  const accounts = new Map();
+  const accountFor = ({ provider_id, provider_name, currency }) => {
+    const accountKey = JSON.stringify([provider_id, currency]);
+    if (!accounts.has(accountKey)) accounts.set(accountKey, {
+      provider_id, provider_name, currency, cans: 0, opening_minor: 0, charges_minor: 0, payments_minor: 0, balance_minor: 0
+    });
+    return accounts.get(accountKey);
+  };
+  const entries = [
+    ...state.orders.filter(row => row.delivered_month).map(row => ({ ...row, month: row.delivered_month })),
+    ...state.payments
+  ];
+  if (order) accountFor(order);
+  for (const entry of entries) {
+    if (entry.month > selected || (order && (entry.provider_id !== order.provider_id || entry.currency !== order.currency))) continue;
+    const account = accountFor(entry);
+    const charge = entry.delivered_total_minor ?? 0;
+    const payment = entry.amount_minor ?? 0;
+    account.balance_minor += charge - payment;
+    if (entry.month < selected) {
+      account.opening_minor += charge - payment;
+    } else {
+      account.cans += entry.lines?.reduce((sum, line) => sum + line.delivered_quantity, 0) ?? 0;
+      account.charges_minor += charge;
+      account.payments_minor += payment;
+    }
+  }
+  return { month: selected, current_month: current, accounts: [...accounts.values()].filter(account =>
+    order || account.cans || account.payments_minor || account.balance_minor) };
+}
+
 export function fixtureAPI(audience, fixtureCase) {
   const activeMemberships = fixtureCase === "no-zonity" ? [] : memberships;
   const offeringEnabled = fixtureCase !== "offering-disabled";
   const deliveryAvailable = offeringEnabled && fixtureCase !== "no-coverage";
   const suppliers = fixtureCase === "two-suppliers" ? [primarySupplier, secondSupplier] : [primarySupplier];
-  return async (path, method, data) => {
+  return async (path, method, data, headers) => {
     const route = new URL(path, location.origin);
     const state = JSON.parse(localStorage.getItem(key)) ?? structuredClone(initial);
     const save = () => localStorage.setItem(key, JSON.stringify(state));
     state.zonityPrices ??= {};
     state.customerAdjustments ??= {};
+    state.payments ??= [];
     const seedVersion = state.seedVersion ?? 1;
     const upgradeMenu = seedVersion < initial.seedVersion;
     const upgradeCarts = state.carts === undefined;
@@ -104,6 +144,7 @@ export function fixtureAPI(audience, fixtureCase) {
     if (upgradeMenu || upgradeCarts) save();
     if (audience === "customer") {
       if (route.pathname === "/api/app/v1/onboarding/memberships") return { memberships: activeMemberships };
+      if (route.pathname === "/api/offering/v1/water-khata") return fixtureKhata(state, route.searchParams.get("month"));
       const zoneID = data?.geo_zone_id ?? route.searchParams.get("geo_zone_id");
       if (!activeMemberships.some(member => member.zone_id === zoneID)) throw new RequestError(404);
       const servingSuppliers = deliveryAvailable
@@ -147,9 +188,18 @@ export function fixtureAPI(audience, fixtureCase) {
         if (!groups.length || method !== "POST") throw new RequestError(400);
         const purchaseID = crypto.randomUUID();
         for (const group of groups) {
-          state.orders.unshift({ id: crypto.randomUUID(), purchase_id: purchaseID, provider_id: group.provider_id, status: "submitted", currency: "INR",
-            total_minor: group.lines.reduce((total, item) => total + item.price_minor * item.quantity, 0),
-            lines: group.lines.map(item => ({ quantity: item.quantity, offering_name: `${item.name} · ${item.variant}` })) });
+          const currencies = new Map();
+          for (const item of group.lines) {
+            if (!currencies.has(item.currency)) currencies.set(item.currency, []);
+            currencies.get(item.currency).push(item);
+          }
+          for (const [currency, items] of currencies) {
+            state.orders.unshift({ id: crypto.randomUUID(), purchase_id: purchaseID, provider_id: group.provider_id,
+              provider_name: group.provider_name, currency, status: "submitted",
+              total_minor: items.reduce((total, item) => total + item.price_minor * item.quantity, 0),
+              lines: items.map((item, index) => ({ quantity: item.quantity, line_number: index + 1, unit_price_minor: item.price_minor,
+                offering_name: `${item.name} · ${item.variant}` })) });
+          }
           for (const item of group.lines) delete cart.quantities[item.id];
         }
         cart.version++;
@@ -174,6 +224,26 @@ export function fixtureAPI(audience, fixtureCase) {
       const providerItems = state.items.filter(item => item.provider_id === providerID);
       if (!offeringEnabled && route.pathname.startsWith("/api/provider/v1/offering/menu-")) throw new RequestError(404);
       switch (route.pathname) {
+      case "/api/provider/v1/offering/water-khata": {
+        const orderID = data?.order_id ?? route.searchParams.get("order_id");
+        const order = state.orders.find(row => row.id === orderID && row.provider_id === providerID);
+        if (!order) throw new RequestError(404);
+        const statement = fixtureKhata(state, route.searchParams.get("month"), order);
+        if (method === "GET") return statement;
+        const key = headers?.["Idempotency-Key"];
+        const { amount_minor, reference = "" } = data;
+        if (method !== "POST" || !key || !Number.isSafeInteger(amount_minor) || amount_minor < 1 || reference.length > 120) throw new RequestError(400);
+        const { provider_id, provider_name, currency } = order;
+        const old = state.payments.find(payment => payment.key === key && payment.provider_id === provider_id && payment.currency === currency);
+        if (old) {
+          if (old.amount_minor !== amount_minor || old.reference !== reference) throw new RequestError(409);
+          return null;
+        }
+        if (amount_minor > statement.accounts[0].balance_minor) throw new RequestError(409, "The payment is greater than the balance due.");
+        state.payments.push({ key, provider_id, provider_name, currency, amount_minor, reference, month: statement.current_month });
+        save();
+        return null;
+      }
       case "/api/provider/v1/offering/menu-zonities": {
         const query = (route.searchParams.get("q") ?? "").toLowerCase();
         const zonities = memberships.filter(member => member.name.toLowerCase().includes(query))
@@ -230,8 +300,27 @@ export function fixtureAPI(audience, fixtureCase) {
         const orders = state.orders.filter(order => (order.provider_id ?? primarySupplier.id) === providerID);
         const status = route.searchParams.get("status");
         if (method === "GET") return { orders: orders.filter(order => !status || order.status === status) };
-        const order = orders.find(order => order.id === data.order_id && order.status === data.status);
+        const order = orders.find(order => order.id === data.order_id);
         if (!order) throw new RequestError(409);
+        if (data.next_status === "fulfilled") {
+          if (data.status !== "accepted" || !["accepted", "fulfilled"].includes(order.status)) throw new RequestError(409);
+          if (order.lines.some(line => line.unit_price_minor === undefined)) throw new RequestError(409, "Place a new fixture order to capture delivery counts.");
+          const counts = new Map(data.delivered_lines?.map(line => [line.line_number, line.quantity]));
+          if (counts.size !== order.lines.length || counts.size !== data.delivered_lines.length ||
+            ![...counts.values()].some(count => count > 0) || order.lines.some(line => {
+              const count = counts.get(line.line_number);
+              return !Number.isInteger(count) || count < 0 || count > line.quantity;
+            })) throw new RequestError(400);
+          if (order.status === "fulfilled") {
+            if (order.lines.some(line => line.delivered_quantity !== counts.get(line.line_number))) throw new RequestError(409);
+            return null;
+          }
+          for (const line of order.lines) line.delivered_quantity = counts.get(line.line_number);
+          order.delivered_total_minor = order.lines.reduce((sum, line) => sum + line.delivered_quantity * line.unit_price_minor, 0);
+          order.delivered_month = fixtureMonth();
+        } else if (order.status !== data.status) {
+          throw new RequestError(409);
+        }
         order.status = data.next_status;
         save();
         return null;

@@ -47,7 +47,30 @@ test("orders Water Can variants and fulfills the fixture order", async ({ page }
   await expect(orders.getByRole("listitem")).toHaveText(["1 × Water refill · 10 L", "1 × New water can · 20 L"]);
   await page.getByRole("button", { name: "Accept order" }).click();
   await page.getByRole("button", { name: "Complete delivery" }).click();
+  const delivery = page.getByRole("dialog", { name: "Confirm delivery" });
+  await delivery.getByRole("spinbutton", { name: "Water refill · 10 L (1 ordered)" }).fill("1");
+  await delivery.getByRole("spinbutton", { name: "New water can · 20 L (1 ordered)" }).fill("0");
+  await delivery.getByRole("button", { name: "Confirm delivery" }).click();
   await expect(page.getByRole("status")).toContainText("Order status saved: Completed.");
+  await expect(orders.getByRole("listitem")).toHaveText(["Water refill · 10 L · 1 of 1 delivered", "New water can · 20 L · 0 of 1 delivered"]);
+  await orders.getByRole("button", { name: "Customer khata" }).click();
+  const providerKhata = page.getByRole("dialog", { name: "Customer khata" });
+  const statement = dialog => dialog.locator("dl dd").allTextContents();
+  await expect.poll(() => statement(providerKhata)).toEqual(["1", "₹0.00", "₹35.00", "₹0.00", "₹35.00"]);
+  await providerKhata.getByRole("spinbutton", { name: "Payment amount (INR)" }).fill("10");
+  await providerKhata.getByRole("textbox", { name: "Payment reference (optional)" }).fill("UPI test");
+  await providerKhata.getByRole("button", { name: "Record payment" }).click();
+  await expect.poll(() => statement(providerKhata)).toEqual(["1", "₹0.00", "₹35.00", "₹10.00", "₹25.00"]);
+
+  await signIn(page, "customer");
+  await page.getByRole("button", { name: "My khata" }).click();
+  const customerKhata = page.getByRole("dialog", { name: "My khata" });
+  await expect.poll(() => statement(customerKhata)).toEqual(["1", "₹0.00", "₹35.00", "₹10.00", "₹25.00"]);
+  await expect(customerKhata.getByRole("button", { name: "Record payment" })).toHaveCount(0);
+  const year = customerKhata.getByRole("spinbutton", { name: "Year" });
+  await year.fill(String(Number(await year.inputValue()) - 1));
+  await customerKhata.getByRole("button", { name: "Show month" }).click();
+  await expect(customerKhata.getByText("No Water Can khata activity for this period.")).toBeVisible();
 });
 
 test("shows a Zonity rate and signed customer adjustment in the menu and cart", async ({ page }) => {
@@ -231,6 +254,14 @@ test("switches supplier menus, groups cart items, and routes orders to each supp
   await expect(orders.getByRole("listitem")).toHaveText(["1 × Water refill · 10 L"]);
   await orders.getByRole("button", { name: "Accept order" }).click();
   await expect(orders.getByRole("button", { name: "Complete delivery" })).toBeVisible();
+  async function confirmSupplierDelivery() {
+    await orders.getByRole("button", { name: "Complete delivery" }).click();
+    const delivery = page.getByRole("dialog", { name: "Confirm delivery" });
+    await delivery.getByRole("spinbutton").fill("1");
+    await delivery.getByRole("button", { name: "Confirm delivery" }).click();
+    await expect(delivery).toHaveCount(0);
+  }
+  await confirmSupplierDelivery();
   await page.goto(providerApp + "?provider_id=fixture-blue-spring");
   await expect(home).toHaveAttribute("href", "/provider?provider_id=fixture-blue-spring");
   await expect(header).toContainText("Admin · Blue Spring Water Depot");
@@ -238,11 +269,24 @@ test("switches supplier menus, groups cart items, and routes orders to each supp
   await expect(orders.getByRole("listitem")).toHaveText(["1 × Purified water refill · 12 L"]);
   await expect(orders.getByRole("button", { name: "Accept order" })).toBeVisible();
   await expect(orders.getByRole("button", { name: "Complete delivery" })).toBeHidden();
+  await orders.getByRole("button", { name: "Accept order" }).click();
+  await confirmSupplierDelivery();
+  await orders.getByRole("button", { name: "Customer khata" }).click();
+  const providerKhata = page.getByRole("dialog", { name: "Customer khata" });
+  await expect(providerKhata.locator("dl dd").first()).toHaveText("1");
+  await expect(providerKhata.locator("dl dd").last()).toHaveText("₹42.00");
+  await providerKhata.getByRole("button", { name: "Close" }).click();
   await page.goto(providerApp + "?provider_id=unavailable-business");
   await expect(page.getByText("This business is unavailable.", { exact: false })).toBeVisible();
   await expect(orders).toHaveCount(0);
   await expect(home).toHaveAttribute("href", "/provider");
   await expect(header).not.toContainText("Blue Spring Water Depot");
+  await signIn(page, "customer");
+  await page.getByRole("button", { name: "My khata" }).click();
+  const customerKhata = page.getByRole("dialog", { name: "My khata" });
+  await expect(customerKhata.locator("section h4")).toHaveText(["Blue Spring Water Depot", "Southside Water Supply"], { useInnerText: true });
+  await expect(customerKhata.locator("section").filter({ hasText: "Southside Water Supply" }).locator("dl dd").last()).toHaveText("₹35.00");
+  await expect(customerKhata.locator("section").filter({ hasText: "Blue Spring Water Depot" }).locator("dl dd").last()).toHaveText("₹42.00");
 });
 
 test("offers provider sign-in when the appliance session has expired", async ({ page }) => {

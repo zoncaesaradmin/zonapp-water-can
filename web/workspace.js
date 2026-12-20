@@ -32,6 +32,20 @@ export function action(label, handle, className = "secondary") {
   return button;
 }
 
+export function workspaceDialog(title, opener) {
+  const dialog = element("dialog", undefined, { ariaLabel: title });
+  const controls = element("div", undefined, { className: "dialog-header" });
+  controls.append(element("h3", title), action("Close", () => dialog.close()));
+  dialog.append(controls);
+  dialog.addEventListener("close", () => {
+    dialog.remove();
+    if (opener.isConnected) opener.focus();
+  });
+  document.body.append(dialog);
+  dialog.showModal();
+  return dialog;
+}
+
 export function url(path, params) {
   const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value));
   return query.size ? `${path}?${query}` : path;
@@ -44,12 +58,12 @@ export class RequestError extends Error {
   }
 }
 
-export async function request(path, method = "GET", data) {
-  if (fixture) return fixture(path, method, data);
+export async function request(path, method = "GET", data, headers = {}) {
+  if (fixture) return fixture(path, method, data, headers);
   const body = data === undefined ? undefined : JSON.stringify(data);
   const response = await fetch(path, {
     method, body, credentials: "same-origin",
-    headers: body ? { "Content-Type": "application/json" } : undefined
+    headers: body ? { ...headers, "Content-Type": "application/json" } : headers
   });
   const result = response.status === 204 ? null : await response.json().catch(() => null);
   if (!response.ok) throw new RequestError(response.status, result?.detail);

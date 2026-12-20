@@ -22,6 +22,24 @@ to set a surcharge or discount per can for that customer in the order currency.
 The adjustment applies to future purchases across the supplier's Zonities.
 The customer sees the effective price and any adjustment before checkout.
 
+## Monthly khata
+
+- After accepting an order, the supplier selects **Complete delivery** and
+  enters how many cans arrived for each item. Water Can charges those quantities
+  at the unit prices saved at checkout. An order closed with a partial delivery
+  is complete and its undelivered cans are excluded from the balance.
+- Customers open **My khata**. Suppliers open **Customer khata** from an order
+  for that customer. Both show delivered cans, monthly charges, payments,
+  opening balance and balance due. Each supplier and currency has its own
+  account. The statement carries unpaid balances into the next month.
+- A provider administrator records money already received under **Record
+  payment**, with an optional reference. A payment can cover any part of the
+  balance and posts in the current month. Statements use India Standard Time.
+  Completed orders from before delivery counts were recorded stay outside the khata.
+
+On an appliance, roll out the platform's offering service, application
+identity and workspace UI changes together with this mini-app.
+
 ## Develop with the public kit
 
 Install Go 1.26 and Node.js 22 or later. Download
@@ -78,8 +96,8 @@ To open those provider queues in the preview, append
 `?provider_id=fixture-water-supply` or `?provider_id=fixture-blue-spring`
 to the provider URL.
 
-Use **Reset fixture** to clear the saved carts and orders and restore the
-sample menu in this browser. The selected case and fixture sign-in carry
+Use **Reset fixture** to clear the saved carts, orders and khata payments and
+restore the sample menu in this browser. The selected case and fixture sign-in carry
 through the page refresh.
 
 Run the fixture browser tests from this repository:
@@ -107,8 +125,10 @@ On a clean application appliance with Water Can selected:
    publish a variant.
 3. Sign in as an active member of that Zonity. Open Water Can from **Offerings**
    or **Mini apps**, add an item, and finish checkout in the platform cart.
-4. Accept and complete the order in the provider app. Check the resulting
-   order and status in the customer workspace's **Activity**.
+4. Accept and complete the order in the provider app. Enter the quantities
+   delivered and check the charge under **Customer khata**.
+5. Record a partial payment and check the resulting balance under **My khata**
+   in the customer app.
 
 - Customer screen `/app/mini-apps/water-can/`
 - Provider screen `/provider/mini-apps/water-can/`
