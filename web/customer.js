@@ -25,8 +25,8 @@ async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut) {
   const suppliers = element("div");
   const selection = element("section", undefined, { ariaLabel: "Water Can menu" });
   const cartControl = fixture
-    ? action("", () => fixtureCart(selection, zoneID, loadCart, setCartCount), "header-control cart-control")
-    : link("", url("/app/cart", { zone_id: zoneID }), "header-control cart-control");
+    ? action("", () => fixtureCart(selection, zoneID, loadCart, setCartCount), "cart-control")
+    : link("", url("/app/cart", { zone_id: zoneID }), "cart-control");
   cartControl.append(document.querySelector("#cart-content").content.cloneNode(true));
   const badge = cartControl.querySelector(".cart-badge");
   setCartCount(0);

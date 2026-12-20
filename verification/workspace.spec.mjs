@@ -70,11 +70,12 @@ test("uses the selected Zonity or defaults to the first resident membership with
   await signIn(page, "customer");
   const header = page.getByRole("banner");
   const cart = header.getByRole("link", { name: "Cart", exact: true });
-  const home = header.getByRole("link", { name: "Back to Dashboard", exact: true });
-  await expect(home.locator("img")).toHaveJSProperty("naturalWidth", 1024);
+  const home = header.getByRole("link", { name: "Dashboard", exact: true });
+  await expect(home.locator('img[src$="logo-circle.png"]')).toHaveJSProperty("naturalWidth", 1024);
+  await expect.poll(() => home.locator('img[src$="dashboard.svg"]').evaluate(icon => icon.naturalWidth)).toBeGreaterThan(0);
   await expect(cart).toHaveAttribute("href", "/app/cart?zone_id=home");
   await expect(home).toHaveAttribute("href", "/app");
-  await expect(home).toHaveText("");
+  await expect(home).toHaveText("Dashboard");
   await expect(cart.getByText("Cart", { exact: true })).toBeVisible();
   await expect(cart.locator("svg")).toBeVisible();
   await expect(cart.locator(".cart-badge")).toBeHidden();
@@ -170,7 +171,7 @@ test("switches supplier menus, groups cart items, and routes orders to each supp
   await signIn(page, "provider");
   const providerApp = "/provider/mini-apps/water-can/";
   const header = page.getByRole("banner");
-  const home = header.getByRole("link", { name: "Back to Dashboard", exact: true });
+  const home = header.getByRole("link", { name: "Dashboard", exact: true });
   const orders = page.getByRole("region", { name: "Water Can orders" });
   await expect(page.getByText("Select a business in your provider workspace, then open Water Can.")).toBeVisible();
   await expect(home).toHaveAttribute("href", "/provider");

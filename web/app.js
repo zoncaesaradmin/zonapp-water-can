@@ -7,17 +7,19 @@ const provider = location.pathname.startsWith("/provider/");
 const audience = provider ? "provider" : "customer";
 const workspace = provider ? "/provider" : "/app";
 const content = document.querySelector("#content");
-let header;
-if (provider) {
-  document.querySelector("main").prepend(document.querySelector("#page-title"));
-  header = mountWorkspaceHeader(document.querySelector("#workspace-header"), { backHref: workspace });
-}
+const cartShortcut = provider ? undefined : element("div");
+const header = mountWorkspaceHeader(document.querySelector("#workspace-header"), {
+  backHref: workspace,
+  title: document.querySelector("#page-title"),
+  actions: cartShortcut
+});
 let fixtureCase;
 
 async function start() {
   content.replaceChildren();
-  header?.setBack(workspace);
-  header?.setContext();
+  cartShortcut?.replaceChildren();
+  header.setBack(workspace);
+  header.setContext();
   const auth = provider ? "/api/provider/v1/auth/session" : "/api/app/v1/auth/session";
   const session = await request(auth).catch(error => {
     if (error.status === 401) return null;
@@ -48,7 +50,7 @@ async function start() {
     configure(fixtureAPI(audience, fixtureCase));
   }
   if (provider) await providerScreen(content, config.offering_slug, header);
-  else await customerScreen(content, config.offering_slug, config.fixture, document.querySelector("#cart-shortcut"));
+  else await customerScreen(content, config.offering_slug, config.fixture, cartShortcut);
 }
 
 run(null, start);
