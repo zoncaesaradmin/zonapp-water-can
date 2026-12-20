@@ -50,6 +50,52 @@ test("orders Water Can variants and fulfills the fixture order", async ({ page }
   await expect(page.getByRole("status")).toContainText("Order status saved: Completed.");
 });
 
+test("shows a Zonity rate and signed customer adjustment in the menu and cart", async ({ page }) => {
+  await signIn(page, "provider");
+  await page.getByRole("button", { name: "Zonity price for Water refill · 20 L", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("combobox", { name: "Zonity", exact: true }).selectOption("fixture-zonity");
+  await expect(dialog.getByText(/Supplier default is ₹50.00/)).toBeVisible();
+  await dialog.getByRole("spinbutton", { name: "Price per can (INR)" }).fill("54");
+  await dialog.getByRole("button", { name: "Save rate" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await signIn(page, "customer");
+  const card = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Water refill · 20 L", exact: true }) });
+  await expect(card.getByText("₹54.00", { exact: true })).toBeVisible();
+  await card.getByRole("button", { name: "Add one Water refill · 20 L" }).click();
+  await page.getByRole("button", { name: "Cart (1)", exact: true }).click();
+  await expect(page.getByText("Total ₹54.00", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Place fixture order" }).click();
+  await expect(page.getByText(/Fixture order placed/)).toBeVisible();
+
+  await signIn(page, "provider");
+  const adjustment = page.getByRole("button", { name: "Customer adjustment", exact: true });
+  await adjustment.click();
+  await dialog.getByRole("spinbutton", { name: "Adjustment per can (INR)" }).fill("5");
+  await dialog.getByRole("button", { name: "Save rate" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await signIn(page, "customer");
+  await expect(card.getByText("₹59.00", { exact: true })).toBeVisible();
+  await expect(card.getByText("₹54.00 base + ₹5.00 customer adjustment per can")).toBeVisible();
+  await page.goto(`${customerApp}?zone_id=fixture-market-court`);
+  await expect(card.getByText("₹55.00", { exact: true })).toBeVisible();
+
+  await signIn(page, "provider");
+  await expect(page.getByRole("region", { name: "Water Can orders" }).getByText("₹54.00", { exact: true })).toBeVisible();
+  await adjustment.click();
+  const amount = dialog.getByRole("spinbutton", { name: "Adjustment per can (INR)" });
+  await expect(amount).toHaveValue("5");
+  await amount.fill("-5");
+  await dialog.getByRole("button", { name: "Save rate" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await signIn(page, "customer");
+  await expect(card.getByText("₹49.00", { exact: true })).toBeVisible();
+  await expect(card.getByText("₹54.00 base − ₹5.00 customer adjustment per can")).toBeVisible();
+});
+
 test("uses the selected Zonity or defaults to the first resident membership without a picker", async ({ page }) => {
   const visiting = { zone_id: "visiting", name: "Market Court", membership_type: "non_resident" };
   let memberships = [

@@ -1,4 +1,5 @@
 import { action, announce, element, field, link, money, option, request, run, url } from "./workspace.js";
+import { currencyScale, editCustomerAdjustment, editZonityPrice } from "./pricing.js";
 
 const providerContext = "/api/provider/v1/provider/me";
 const commerce = "/api/provider/v1/offering";
@@ -63,12 +64,8 @@ async function businessWorkspace(panel, provider, offering, role) {
   panel.append(menu, orders);
   await Promise.all([
     canManage ? providerMenu(menu, query) : showMenuAccess(menu),
-    providerOrders(orders, query, canFulfill)
+    providerOrders(orders, query, canFulfill, canManage)
   ]);
-}
-
-function currencyScale(currency) {
-  return 10 ** new Intl.NumberFormat("en-IN", { style: "currency", currency }).resolvedOptions().maximumFractionDigits;
 }
 
 function variantPayload({ item, variant, price, currency }) {
@@ -140,7 +137,9 @@ async function providerMenu(target, query) {
           announce(saved.published ? "Variant published." : "Variant unpublished.");
         });
         publish.setAttribute("aria-label", `${item.published ? "Unpublish" : "Publish"} ${item.name} ${item.variant}`);
-        row.append(publish);
+        const price = action("Zonity price", () => editZonityPrice(query.provider_id, item, price));
+        price.ariaLabel = `Zonity price for ${item.name} · ${item.variant}`;
+        row.append(price, publish);
         card.append(row);
       }
       list.append(card);
@@ -245,7 +244,7 @@ async function providerMenu(target, query) {
   }
 }
 
-async function providerOrders(target, query, canFulfill) {
+async function providerOrders(target, query, canFulfill, canManage) {
   target.append(element("h2", "Water Can orders"));
   if (!canFulfill) target.append(element("p", "A provider administrator or operator can update order status."));
   const status = field(target, "Order status", "select");
@@ -280,6 +279,10 @@ async function providerOrders(target, query, canFulfill) {
       for (const line of order.lines) lines.append(element("li", `${line.quantity} × ${line.offering_name}`));
       card.append(lines);
       const controls = element("div", undefined, { className: "actions" });
+      if (canManage) {
+        const rate = action("Customer adjustment", () => editCustomerAdjustment(query.provider_id, order, rate));
+        controls.append(rate);
+      }
       for (const [name, next] of (canFulfill ? transitions[order.status] : undefined) ?? []) {
         controls.append(action(name, async () => {
           await request(commerce + "/work", "PATCH", {

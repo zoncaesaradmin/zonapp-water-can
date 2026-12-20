@@ -59,8 +59,7 @@ export async function request(path, method = "GET", data) {
   return result;
 }
 
-export async function run(button, operation) {
-  const problem = document.querySelector("#problem");
+export async function run(button, operation, problem = document.querySelector("#problem")) {
   document.querySelector("#status").textContent = "";
   problem.textContent = "";
   if (button) button.disabled = true;

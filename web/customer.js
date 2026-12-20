@@ -123,6 +123,10 @@ async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut) {
         card.append(element("h3", description));
         if (item.description) card.append(element("p", item.description));
         card.append(purchase);
+        if (item.customer_adjustment_minor) {
+          const adjustment = item.customer_adjustment_minor;
+          card.append(element("p", `${money(item.base_price_minor, item.currency)} base ${adjustment > 0 ? "+" : "−"} ${money(Math.abs(adjustment), item.currency)} customer adjustment per can`));
+        }
         items.append(card);
       }
       updateQuantities();
@@ -182,6 +186,9 @@ async function fixtureCart(target, zone, loadCart, setCartCount) {
     const items = element("ul");
     for (const row of group.lines) items.append(element("li", `${row.quantity} × ${row.name} · ${row.variant}`));
     section.append(element("h3", group.provider_name), items);
+    const totals = new Map();
+    for (const row of group.lines) totals.set(row.currency, (totals.get(row.currency) ?? 0) + row.price_minor * row.quantity);
+    for (const [currency, total] of totals) section.append(element("p", `Total ${money(total, currency)}`));
     target.append(section);
   }
   const place = action("Place fixture order", async () => {

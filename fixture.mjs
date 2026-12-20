@@ -80,6 +80,8 @@ export function fixtureAPI(audience, fixtureCase) {
     const route = new URL(path, location.origin);
     const state = JSON.parse(localStorage.getItem(key)) ?? structuredClone(initial);
     const save = () => localStorage.setItem(key, JSON.stringify(state));
+    state.zonityPrices ??= {};
+    state.customerAdjustments ??= {};
     const seedVersion = state.seedVersion ?? 1;
     const upgradeMenu = seedVersion < initial.seedVersion;
     const upgradeCarts = state.carts === undefined;
@@ -107,7 +109,12 @@ export function fixtureAPI(audience, fixtureCase) {
       const servingSuppliers = deliveryAvailable
         ? suppliers.filter(supplier => supplier.id === primarySupplier.id || zoneID === residentZone)
         : [];
-      const availableItems = state.items.filter(item => servingSuppliers.some(supplier => supplier.id === item.provider_id));
+      const availableItems = state.items.filter(item => servingSuppliers.some(supplier => supplier.id === item.provider_id)).map(item => {
+        const base = state.zonityPrices[JSON.stringify([item.id, zoneID, item.currency])] ?? item.price_minor;
+        const adjustment = state.customerAdjustments[JSON.stringify([item.provider_id, item.currency])] ?? 0;
+        const price = Math.max(0, base + adjustment);
+        return { ...item, price_minor: price, ...(price !== base && { base_price_minor: base, customer_adjustment_minor: price - base }) };
+      });
       const cart = state.carts[zoneID] ?? { quantities: {}, version: 0 };
       const cartGroups = () => servingSuppliers.flatMap(supplier => {
         const lines = availableItems.filter(item => item.provider_id === supplier.id && cart.quantities[item.id] > 0)
@@ -167,6 +174,29 @@ export function fixtureAPI(audience, fixtureCase) {
       const providerItems = state.items.filter(item => item.provider_id === providerID);
       if (!offeringEnabled && route.pathname.startsWith("/api/provider/v1/offering/menu-")) throw new RequestError(404);
       switch (route.pathname) {
+      case "/api/provider/v1/offering/menu-zonities": {
+        const query = (route.searchParams.get("q") ?? "").toLowerCase();
+        const zonities = memberships.filter(member => member.name.toLowerCase().includes(query))
+          .map(member => ({ id: member.zone_id, name: member.name }));
+        return { zonities, total: zonities.length };
+      }
+      case "/api/provider/v1/offering/menu-pricing": {
+        const orderID = data?.order_id ?? route.searchParams.get("order_id");
+        const itemID = data?.item_id ?? route.searchParams.get("item_id");
+        const zoneID = data?.geo_zone_id ?? route.searchParams.get("geo_zone_id");
+        const order = state.orders.find(row => row.id === orderID && row.provider_id === providerID);
+        const item = providerItems.find(row => row.id === itemID);
+        if (orderID ? !order : !item || !deliveryAvailable || !memberships.some(member => member.zone_id === zoneID) ||
+            (providerID !== primarySupplier.id && zoneID !== residentZone)) throw new RequestError(404);
+        const currency = order?.currency ?? item.currency;
+        const priceKey = JSON.stringify(order ? [providerID, currency] : [itemID, zoneID, currency]);
+        const prices = order ? state.customerAdjustments : state.zonityPrices;
+        if (method === "GET") return { amount_minor: prices[priceKey] ?? null, currency, default_price_minor: item?.price_minor };
+        if (data.amount_minor == null || (order && data.amount_minor === 0)) delete prices[priceKey];
+        else prices[priceKey] = data.amount_minor;
+        save();
+        return null;
+      }
       case "/api/provider/v1/offering/menu-items": {
         if (method === "GET") return { items: providerItems };
         const item = providerItems.find(item => item.id === data.id);

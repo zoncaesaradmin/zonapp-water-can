@@ -13,6 +13,15 @@ same-origin session. The platform owns provider roles, geographic eligibility,
 menus, cart drafts, purchases, and order status. The app workload serves the
 screens and their scoped workspace endpoint.
 
+## Water Can pricing
+
+The provider administrator sets the supplier default when editing a variant.
+Use **Zonity price** on the variant to set a price for a Zonity the supplier
+serves. Use **Customer adjustment** on one of the supplier's existing orders
+to set a surcharge or discount per can for that customer in the order currency.
+The adjustment applies to future purchases across the supplier's Zonities.
+The customer sees the effective price and any adjustment before checkout.
+
 ## Develop with the public kit
 
 Install Go 1.26 and Node.js 22 or later. Download
