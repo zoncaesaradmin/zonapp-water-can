@@ -281,7 +281,7 @@ async function providerOrders(target, query, canFulfill, canManage) {
       const lines = element("ul");
       for (const line of order.lines) lines.append(element("li", line.delivered_quantity == null
         ? `${line.quantity} × ${line.offering_name}`
-        : `${line.offering_name} · ${line.delivered_quantity} of ${line.quantity} delivered`));
+        : `${line.offering_name} · ${line.delivered_quantity} of ${line.quantity} delivered · ${money(line.unit_price_minor, order.currency)} per can`));
       card.append(lines);
       const controls = element("div", undefined, { className: "actions" });
       const scope = { provider_id: query.provider_id, order_id: order.id };

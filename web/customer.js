@@ -29,6 +29,7 @@ export async function customerScreen(content, offering, fixture, cartShortcut) {
 async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut) {
   const suppliers = element("div");
   const selection = element("section", undefined, { ariaLabel: "Water Can menu" });
+  let refreshPrices;
   const cartControl = fixture
     ? action("", () => fixtureCart(selection, zoneID, loadCart, setCartCount), "cart-control")
     : link("", url("/app/cart", { zone_id: zoneID }), "cart-control");
@@ -47,6 +48,15 @@ async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut) {
       throw error;
     }
   }
+
+  function refreshVisiblePrices() {
+    if (!document.hidden) refreshPrices?.();
+  }
+  window.addEventListener("focus", refreshVisiblePrices);
+  document.addEventListener("visibilitychange", refreshVisiblePrices);
+  window.addEventListener("pageshow", event => {
+    if (event.persisted) refreshVisiblePrices();
+  });
 
   async function loadCart() {
     const cart = await request(url(cartPath, { geo_zone_id: zoneID }));
@@ -78,13 +88,15 @@ async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut) {
     const items = element("div");
     const controls = element("div", undefined, { className: "actions" });
     menu.append(items, controls);
-    const quantityControls = new Map();
+    const cards = new Map();
+    const loadedPages = new Set();
     const amounts = () => new Map(cart.lines.map(line => [line.id, line.quantity]));
     let saving = false;
+    let refreshing = false;
 
     function updateQuantities() {
       const quantities = amounts();
-      for (const [id, { quantity, remove, add }] of quantityControls) {
+      for (const [id, { quantity, remove, add }] of cards) {
         const count = quantities.get(id) ?? 0;
         if (quantity.value !== String(count)) quantity.value = count;
         remove.disabled = count === 0;
@@ -93,11 +105,21 @@ async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut) {
       }
     }
 
+    function updatePrice(item) {
+      const { price, detail } = cards.get(item.id);
+      price.textContent = money(item.price_minor, item.currency);
+      const adjustment = item.customer_adjustment_minor;
+      detail.hidden = !adjustment;
+      detail.textContent = adjustment
+        ? `${money(item.base_price_minor, item.currency)} base ${adjustment > 0 ? "+" : "−"} ${money(Math.abs(adjustment), item.currency)} customer adjustment per can`
+        : "";
+    }
+
     async function pageItems(cursor = "") {
       const page = await queryMenus({ provider_id: id, item_cursor: cursor });
       if (!cursor && !page.items.length) items.append(element("p", "This supplier has no published Water Can items."));
       for (const item of page.items) {
-        if (quantityControls.has(item.id)) continue;
+        if (cards.has(item.id)) continue;
         const card = element("article");
         const description = item.variant ? `${item.name} · ${item.variant}` : item.name;
         const purchase = element("div", undefined, { className: "actions" });
@@ -122,23 +144,38 @@ async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut) {
         });
         const remove = element("button", "−", { type: "button", ariaLabel: `Remove one ${description}`, onclick: change(-1) });
         const add = element("button", "+", { type: "button", ariaLabel: `Add one ${description}`, onclick: change(1) });
-        quantityControls.set(item.id, { quantity, remove, add });
+        const price = element("strong");
+        const detail = element("p");
+        cards.set(item.id, { quantity, remove, add, price, detail });
         stepper.append(remove, quantity, add);
-        purchase.append(element("strong", money(item.price_minor, item.currency)), stepper);
+        purchase.append(price, stepper);
         card.append(element("h3", description));
         if (item.description) card.append(element("p", item.description));
-        card.append(purchase);
-        if (item.customer_adjustment_minor) {
-          const adjustment = item.customer_adjustment_minor;
-          card.append(element("p", `${money(item.base_price_minor, item.currency)} base ${adjustment > 0 ? "+" : "−"} ${money(Math.abs(adjustment), item.currency)} customer adjustment per can`));
-        }
+        card.append(purchase, detail);
+        updatePrice(item);
         items.append(card);
       }
+      loadedPages.add(cursor);
       updateQuantities();
       controls.replaceChildren();
       if (page.next_item) controls.append(action("More items", () => pageItems(page.next_item)));
     }
     await pageItems();
+    if (!menu.isConnected) return;
+    refreshPrices = async () => {
+      if (refreshing || !menu.isConnected) return;
+      refreshing = true;
+      try {
+        const pages = await Promise.all([...loadedPages].map(item_cursor => queryMenus({ provider_id: id, item_cursor })));
+        for (const page of pages) {
+          for (const item of page.items) if (cards.has(item.id)) updatePrice(item);
+        }
+      } catch {
+        // Keep the last displayed rates during a background read failure.
+      } finally {
+        refreshing = false;
+      }
+    };
   }
 
   const first = await queryMenus({});

@@ -52,20 +52,37 @@ test("orders Water Can variants and fulfills the fixture order", async ({ page }
   await delivery.getByRole("spinbutton", { name: "New water can · 20 L (1 ordered)" }).fill("0");
   await delivery.getByRole("button", { name: "Confirm delivery" }).click();
   await expect(page.getByRole("status")).toContainText("Order status saved: Completed.");
-  await expect(orders.getByRole("listitem")).toHaveText(["Water refill · 10 L · 1 of 1 delivered", "New water can · 20 L · 0 of 1 delivered"]);
+  await expect(orders.getByRole("listitem")).toHaveText([
+    "Water refill · 10 L · 1 of 1 delivered · ₹35.00 per can",
+    "New water can · 20 L · 0 of 1 delivered · ₹250.00 per can"
+  ]);
   await orders.getByRole("button", { name: "Customer khata" }).click();
   const providerKhata = page.getByRole("dialog", { name: "Customer khata" });
   const statement = dialog => dialog.locator("dl dd").allTextContents();
   await expect.poll(() => statement(providerKhata)).toEqual(["1", "₹0.00", "₹35.00", "₹0.00", "₹35.00"]);
-  await providerKhata.getByRole("spinbutton", { name: "Payment amount (INR)" }).fill("10");
+  const payment = providerKhata.getByRole("spinbutton", { name: "Payment amount (INR)" });
+  await payment.press("ArrowUp");
+  await expect(payment).toHaveValue("1");
+  await payment.press("ArrowUp");
+  await expect(payment).toHaveValue("2");
+  await payment.press("ArrowDown");
+  await expect(payment).toHaveValue("1");
+  const recordPayment = providerKhata.getByRole("button", { name: "Record payment" });
+  await payment.fill("35.01");
+  await recordPayment.click();
+  await expect(providerKhata.getByText("The payment cannot exceed the balance due.")).toBeVisible();
+  await payment.fill("10.251");
+  await recordPayment.click();
+  await expect(providerKhata.getByText("Enter a valid payment amount.")).toBeVisible();
+  await payment.fill("10.25");
   await providerKhata.getByRole("textbox", { name: "Payment reference (optional)" }).fill("UPI test");
-  await providerKhata.getByRole("button", { name: "Record payment" }).click();
-  await expect.poll(() => statement(providerKhata)).toEqual(["1", "₹0.00", "₹35.00", "₹10.00", "₹25.00"]);
+  await recordPayment.click();
+  await expect.poll(() => statement(providerKhata)).toEqual(["1", "₹0.00", "₹35.00", "₹10.25", "₹24.75"]);
 
   await signIn(page, "customer");
   await page.getByRole("button", { name: "My khata" }).click();
   const customerKhata = page.getByRole("dialog", { name: "My khata" });
-  await expect.poll(() => statement(customerKhata)).toEqual(["1", "₹0.00", "₹35.00", "₹10.00", "₹25.00"]);
+  await expect.poll(() => statement(customerKhata)).toEqual(["1", "₹0.00", "₹35.00", "₹10.25", "₹24.75"]);
   await expect(customerKhata.getByRole("button", { name: "Record payment" })).toHaveCount(0);
   const year = customerKhata.getByRole("spinbutton", { name: "Year" });
   await year.fill(String(Number(await year.inputValue()) - 1));
@@ -92,31 +109,54 @@ test("shows a Zonity rate and signed customer adjustment in the menu and cart", 
   await page.getByRole("button", { name: "Place fixture order" }).click();
   await expect(page.getByText(/Fixture order placed/)).toBeVisible();
 
-  await signIn(page, "provider");
-  const adjustment = page.getByRole("button", { name: "Customer adjustment", exact: true });
-  await adjustment.click();
-  await dialog.getByRole("spinbutton", { name: "Adjustment per can (INR)" }).fill("5");
-  await dialog.getByRole("button", { name: "Save rate" }).click();
-  await expect(dialog).toHaveCount(0);
+  await page.goto(customerApp);
+  await expect(card.getByText("₹54.00", { exact: true })).toBeVisible();
+  await card.getByRole("button", { name: "Add one Water refill · 20 L" }).click();
+  await expect(page.getByRole("button", { name: "Cart (1)", exact: true })).toBeVisible();
+  const provider = await page.context().newPage();
+  await signIn(provider, "provider");
+  const providerDialog = provider.getByRole("dialog");
+  await provider.getByRole("button", { name: "Customer adjustment", exact: true }).click();
+  await providerDialog.getByRole("spinbutton", { name: "Adjustment per can (INR)" }).fill("5");
+  await providerDialog.getByRole("button", { name: "Save rate" }).click();
+  await expect(providerDialog).toHaveCount(0);
 
-  await signIn(page, "customer");
+  await page.bringToFront();
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(card.getByText("₹59.00", { exact: true })).toBeVisible();
   await expect(card.getByText("₹54.00 base + ₹5.00 customer adjustment per can")).toBeVisible();
+  await expect(card.getByRole("status", { name: "Quantity in cart for Water refill · 20 L" })).toHaveText("1");
+  await page.getByRole("button", { name: "Cart (1)", exact: true }).click();
+  await expect(page.getByText("Total ₹59.00", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Place fixture order" }).click();
+  await expect(page.getByText(/Fixture order placed/)).toBeVisible();
+
+  await signIn(page, "customer");
   await page.goto(`${customerApp}?zone_id=fixture-market-court`);
   await expect(card.getByText("₹55.00", { exact: true })).toBeVisible();
 
   await signIn(page, "provider");
-  await expect(page.getByRole("region", { name: "Water Can orders" }).getByText("₹54.00", { exact: true })).toBeVisible();
-  await adjustment.click();
+  const orders = page.getByRole("region", { name: "Water Can orders" });
+  const originalOrder = orders.getByRole("article").filter({ has: page.getByText("₹54.00", { exact: true }) });
+  await originalOrder.getByRole("button", { name: "Customer adjustment", exact: true }).click();
   const amount = dialog.getByRole("spinbutton", { name: "Adjustment per can (INR)" });
   await expect(amount).toHaveValue("5");
   await amount.fill("-5");
   await dialog.getByRole("button", { name: "Save rate" }).click();
   await expect(dialog).toHaveCount(0);
 
+  const adjustedOrder = orders.getByRole("article").filter({ has: page.getByText("₹59.00", { exact: true }) });
+  await adjustedOrder.getByRole("button", { name: "Accept order" }).click();
+  await adjustedOrder.getByRole("button", { name: "Complete delivery" }).click();
+  await dialog.getByRole("spinbutton").fill("1");
+  await dialog.getByRole("button", { name: "Confirm delivery" }).click();
+  await expect(orders.getByText("Water refill · 20 L · 1 of 1 delivered · ₹59.00 per can")).toBeVisible();
+
   await signIn(page, "customer");
   await expect(card.getByText("₹49.00", { exact: true })).toBeVisible();
   await expect(card.getByText("₹54.00 base − ₹5.00 customer adjustment per can")).toBeVisible();
+  await page.getByRole("button", { name: "My khata" }).click();
+  await expect(dialog.locator("dl dd").last()).toHaveText("₹59.00");
 });
 
 test("uses the selected Zonity or defaults to the first resident membership without a picker", async ({ page }) => {

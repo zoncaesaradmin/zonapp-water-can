@@ -120,10 +120,11 @@ export async function showKhata(opener, scope, canManage, order) {
   }
 
   function paymentForm(card, paymentScope, account, month) {
-    const form = element("form");
+    // Steppers use whole currency units. Validate typed payments at currency precision.
+    const form = element("form", undefined, { noValidate: true });
     const scale = currencyScale(account.currency);
     const amount = field(form, `Payment amount (${account.currency})`, "input", {
-      type: "number", required: true, min: 1 / scale, max: account.balance_minor / scale, step: 1 / scale
+      type: "number", required: true, min: "0", max: account.balance_minor / scale, step: "1"
     });
     const reference = field(form, "Payment reference (optional)", "input", { maxLength: 120 });
     const save = element("button", "Record payment", { type: "submit" });
@@ -142,8 +143,16 @@ export async function showKhata(opener, scope, canManage, order) {
       event.preventDefault();
       if (recorded || savePending || loadMonth.disabled) return;
       return run(save, async () => {
-        const minor = Math.round(amount.valueAsNumber * scale);
-        if (!Number.isSafeInteger(minor) || minor <= 0) throw new Error("Enter a valid payment amount.");
+        const value = amount.valueAsNumber;
+        const minor = Math.round(value * scale);
+        if (!Number.isSafeInteger(minor) || minor <= 0 || minor / scale !== value) {
+          amount.focus();
+          throw new Error("Enter a valid payment amount.");
+        }
+        if (minor > account.balance_minor) {
+          amount.focus();
+          throw new Error("The payment cannot exceed the balance due.");
+        }
         const detail = reference.value.trim();
         const payload = JSON.stringify([minor, detail]);
         if (payload !== previous) key = crypto.randomUUID();
