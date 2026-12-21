@@ -1,12 +1,8 @@
 # Water Can
 
-Water Can is one Zonapp with a customer screen and a provider screen. Customers
-choose a delivery Zonity and a supplier, add a water variant to the platform
-cart, and finish the order in the shared checkout. Providers edit and delete
-Water Can items, publish variants, and fulfill Water Can orders. **Item delivery
-coverage** opens the shared coverage screen for the same business. The provider
-workspace supplies the business when it opens Water Can. Use **Switch business**
-to return there when you have access to multiple suppliers.
+Customers open the Water Can Zonapp, browse their suppliers, and place orders
+using the shared cart. On the appliance, providers manage variants and prices
+in **Menus**, and handle delivery, customer adjustments and khata in **Work**.
 
 The app's browser calls the existing platform APIs using each audience's
 same-origin session. The platform owns provider roles, geographic eligibility,
@@ -15,16 +11,17 @@ screens and their scoped workspace endpoint.
 
 ## Water Can pricing
 
-The provider administrator sets the supplier default when editing a variant.
-Use **Zonity price** on the variant to set a price for a Zonity the supplier
-serves. Use **Customer adjustment** on one of the supplier's existing orders
+The provider administrator sets the supplier default when editing a variant
+in **Menus**. Expand the item and use **Zonity price** on the variant to set a
+price for a Zonity the supplier serves. In **Work**, use **Customer adjustment**
+on one of the supplier's existing orders
 to set a surcharge or discount per can for that customer in the order currency.
 The adjustment applies to future purchases across the supplier's Zonities.
 The customer sees the effective price and any adjustment before checkout.
 
 ## Monthly khata
 
-- After accepting an order, the supplier selects **Complete delivery** and
+- In **Work**, the supplier accepts an order, selects **Mark completed**, and
   enters how many cans arrived for each item. Water Can charges those quantities
   at the unit prices saved at checkout. An order closed with a partial delivery
   is complete and its undelivered cans are excluded from the balance.
@@ -121,15 +118,15 @@ On a clean application appliance with Water Can selected:
 1. Enable Water Can for external providers in the operator catalog. Sign in as
    a provider admin, request participation, and turn on coverage for the test
    Zonity in **Zonities we serve**.
-2. Open **Water Can** under **Mini apps** in the provider workspace. Set up and
-   publish a variant.
+2. Open **Menus** in the provider workspace. Set up and publish a Water Can
+   variant.
 3. Sign in as an active member of that Zonity. Open Water Can from **Offerings**
    or **Mini apps**, add an item, and finish checkout in the platform cart.
-4. Accept and complete the order in the provider app. Enter the quantities
+4. Accept and complete the order in **Work**. Enter the quantities
    delivered and check the charge under **Customer khata**.
 5. Record a partial payment and check the resulting balance under **My khata**
    in the customer app.
 
 - Customer screen `/app/mini-apps/water-can/`
-- Provider screen `/provider/mini-apps/water-can/`
+- Provider work queue `/provider/work?offering=water-can`
 - App metadata and API contract [openapi.json](openapi.json)

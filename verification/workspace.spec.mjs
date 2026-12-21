@@ -351,6 +351,20 @@ test("links an internal provider back to their scoped profile", async ({ page })
   await expect(page.getByRole("region", { name: "Water Can orders" })).toHaveCount(0);
 });
 
+test("opens the scoped Work queue from the old provider Water Can link", async ({ page }) => {
+  await page.route("**/api/provider/v1/auth/session", route => route.fulfill({ json: { authenticated: true } }));
+  await page.route("**/api/provider/v1/applications/water-can/workspace", route =>
+    route.fulfill({ json: { offering_slug: "water-can", fixture: false } }));
+  await page.route("**/api/provider/v1/provider/me?provider_id=water-supply", route => route.fulfill({ json: {
+    providers: [{ id: "water-supply", name: "Water Supply", provider_type: "external", active: true }],
+    selected_provider_id: "water-supply", role: "provider-admin"
+  } }));
+  await page.route("**/provider/work?**", route => route.fulfill({ contentType: "text/html", body: "<h1>Work</h1>" }));
+  await page.goto("/provider/mini-apps/water-can/?provider_id=water-supply");
+  await expect(page).toHaveURL(/\/provider\/work\?provider_id=water-supply&offering=water-can$/);
+  await expect(page.getByRole("heading", { name: "Work" })).toBeVisible();
+});
+
 test("resets both demo carts, orders, and menu changes in the same preview", async ({ page }, testInfo) => {
   test.skip(!testInfo.config.metadata.fixtureCases, "Requires a kit with fixture cases.");
   await signIn(page, "customer");

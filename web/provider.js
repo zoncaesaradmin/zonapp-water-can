@@ -14,14 +14,14 @@ const transitions = {
   accepted: [["Complete delivery", "fulfilled"], ["Cancel order", "cancelled"]]
 };
 
-export async function providerScreen(content, offering, header) {
+export async function providerScreen(content, offering, header, fixture) {
   const requested = new URLSearchParams(location.search).get("provider_id");
   let context;
   try {
     context = await request(url(providerContext, { provider_id: requested }));
   } catch (error) {
     if (!requested || (error.status !== 403 && error.status !== 404)) throw error;
-    content.append(element("p", "This business is unavailable. Open Water Can from your provider workspace."));
+    content.append(element("p", "This business is unavailable."), link("Open provider workspace", "/provider"));
     return;
   }
 
@@ -32,7 +32,7 @@ export async function providerScreen(content, offering, header) {
   }
   const selected = context.providers.find(provider => provider.id === context.selected_provider_id);
   if (requested && selected?.id !== requested) {
-    content.append(element("p", "This business is unavailable. Open Water Can from your provider workspace."));
+    content.append(element("p", "This business is unavailable."), link("Open provider workspace", "/provider"));
     return;
   }
   if (selected ? !eligible(selected) : !providers.length) {
@@ -41,11 +41,16 @@ export async function providerScreen(content, offering, header) {
     return;
   }
   if (!selected) {
-    content.append(element("p", "Select a business in your provider workspace, then open Water Can."));
+    if (fixture) content.append(element("p", "Select a business in your provider workspace, then open Water Can."));
+    else location.replace(url("/provider/work", { offering }));
     return;
   }
 
   const scope = { provider_id: selected.id };
+  if (!fixture) {
+    location.replace(url("/provider/work", { ...scope, offering }));
+    return;
+  }
   header.setBack(url("/provider", scope));
   header.setContext(context.role, selected.name);
   if (providers.length > 1) {

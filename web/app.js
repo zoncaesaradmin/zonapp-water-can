@@ -49,7 +49,7 @@ async function start() {
     const { fixtureAPI } = await import("./fixture.mjs");
     configure(fixtureAPI(audience, fixtureCase));
   }
-  if (provider) await providerScreen(content, config.offering_slug, header);
+  if (provider) await providerScreen(content, config.offering_slug, header, config.fixture);
   else await customerScreen(content, config.offering_slug, config.fixture, cartShortcut);
 }
 
