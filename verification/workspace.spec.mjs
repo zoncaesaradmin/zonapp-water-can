@@ -138,14 +138,17 @@ test("shows a Zonity rate and signed customer adjustment in the menu and cart", 
   await signIn(page, "provider");
   const orders = page.getByRole("region", { name: "Water Can orders" });
   const originalOrder = orders.getByRole("article").filter({ has: page.getByText("₹54.00", { exact: true }) });
-  await originalOrder.getByRole("button", { name: "Customer adjustment", exact: true }).click();
+  const adjustedOrder = orders.getByRole("article").filter({ has: page.getByText("₹59.00", { exact: true }) });
+  await adjustedOrder.getByRole("button", { name: "Customer adjustment", exact: true }).click();
   const amount = dialog.getByRole("spinbutton", { name: "Adjustment per can (INR)" });
   await expect(amount).toHaveValue("5");
   await amount.fill("-5");
   await dialog.getByRole("button", { name: "Save rate" }).click();
   await expect(dialog).toHaveCount(0);
 
-  const adjustedOrder = orders.getByRole("article").filter({ has: page.getByText("₹59.00", { exact: true }) });
+  await originalOrder.getByRole("button", { name: "Customer adjustment", exact: true }).click();
+  await expect(amount).toHaveValue("-5");
+  await dialog.getByRole("button", { name: "Close" }).click();
   await adjustedOrder.getByRole("button", { name: "Accept order" }).click();
   await adjustedOrder.getByRole("button", { name: "Complete delivery" }).click();
   await dialog.getByRole("spinbutton").fill("1");
@@ -157,6 +160,18 @@ test("shows a Zonity rate and signed customer adjustment in the menu and cart", 
   await expect(card.getByText("₹54.00 base − ₹5.00 customer adjustment per can")).toBeVisible();
   await page.getByRole("button", { name: "My khata" }).click();
   await expect(dialog.locator("dl dd").last()).toHaveText("₹59.00");
+
+  await signIn(page, "provider");
+  await originalOrder.getByRole("button", { name: "Customer adjustment", exact: true }).click();
+  await dialog.getByRole("button", { name: "Remove adjustment" }).click();
+  const complete = orders.getByRole("article").filter({ hasText: "Delivery charge ₹59.00" });
+  await complete.getByRole("button", { name: "Customer adjustment", exact: true }).click();
+  await expect(amount).toHaveValue("0");
+  await expect(dialog.getByRole("button", { name: "Remove adjustment" })).toBeDisabled();
+
+  await signIn(page, "customer");
+  await expect(card.getByText("₹54.00", { exact: true })).toBeVisible();
+  await expect(card.getByText(/customer adjustment per can/)).toHaveCount(0);
 });
 
 test("uses the selected Zonity or defaults to the first resident membership without a picker", async ({ page }) => {

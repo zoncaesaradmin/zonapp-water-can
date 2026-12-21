@@ -12,11 +12,12 @@ function renderRate(target, price, key, customer) {
   const form = element("form");
   const scale = currencyScale(price.currency);
   const value = field(form, `${customer ? "Adjustment per can" : "Price per can"} (${price.currency})`, "input", {
-    type: "number", step: 1 / scale, required: true, value: price.amount_minor == null ? "" : price.amount_minor / scale
+    type: "number", step: 1 / scale, required: true,
+    value: price.amount_minor == null && !customer ? "" : (price.amount_minor ?? 0) / scale
   });
   if (!customer) value.min = "0";
   const help = customer
-    ? "Use a positive amount to add a charge or a negative amount for a discount. Applies to future Water Can orders for this customer in this currency."
+    ? "For this customer’s future orders, enter a positive amount for a surcharge, a negative amount for a discount, or zero for standard pricing."
     : `Supplier default is ${money(price.default_price_minor, price.currency)}. The Zonity price applies before any customer adjustment.`;
   form.append(element("p", help));
   const problem = element("p", undefined, { role: "alert" });
@@ -24,14 +25,14 @@ function renderRate(target, price, key, customer) {
   const controls = element("div", undefined, { className: "actions" });
   const clear = element("button", customer ? "Remove adjustment" : "Use supplier default", { type: "button", className: "secondary" });
   clear.onclick = () => run(clear, () => write(null), problem);
-  clear.disabled = price.amount_minor == null;
+  clear.disabled = price.amount_minor == null || (customer && price.amount_minor === 0);
   controls.append(save, clear);
   form.append(controls, problem);
   target.replaceChildren(form);
 
   async function write(amount) {
     await request(pricingPath, "PUT", { ...key, amount_minor: amount });
-    value.value = amount == null ? "" : amount / scale;
+    value.value = amount == null && !customer ? "" : (amount ?? 0) / scale;
     clear.disabled = amount == null;
     announce(amount == null ? "Standard pricing restored." : "Rate saved for future orders.");
     target.closest("dialog").close();
