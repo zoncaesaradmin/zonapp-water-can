@@ -8,7 +8,7 @@ async function signIn(page, audience) {
   await page.getByRole("button", { name: `Sign in as fixture ${audience}` }).click();
 }
 
-test("orders Water Can variants and fulfills the fixture order", async ({ page }) => {
+test("orders Water Can variants from the page cart action and fulfills the fixture order", async ({ page }, testInfo) => {
   await signIn(page, "customer");
   await expect(page.getByRole("heading", { name: "Southside Water Supply" })).toBeVisible();
   const menu = page.getByRole("region", { name: "Water Can menu" });
@@ -19,14 +19,19 @@ test("orders Water Can variants and fulfills the fixture order", async ({ page }
   const addRefill = menu.getByRole("button", { name: "Add one Water refill · 10 L" });
   const removeRefill = menu.getByRole("button", { name: "Remove one Water refill · 10 L" });
   const refillQuantity = menu.getByRole("status", { name: "Quantity in cart for Water refill · 10 L" });
+  const viewCart = page.getByRole("button", { name: /^View cart/ });
   await expect(addRefill).toHaveText("+");
   await expect(removeRefill).toHaveText("−");
   await expect(removeRefill).toBeDisabled();
+  await expect(viewCart).toHaveCount(0);
   await addRefill.click();
   await expect(refillQuantity).toHaveText("1");
+  await expect(viewCart).toHaveText("View cart (1)");
+  await expect(viewCart).toBeInViewport({ ratio: 1 });
   await removeRefill.click();
   await expect(refillQuantity).toHaveText("0");
   await expect(removeRefill).toBeDisabled();
+  await expect(viewCart).toHaveCount(0);
   await addRefill.click();
   await menu.getByRole("button", { name: "Add one New water can · 20 L" }).click();
   const quantities = menu.getByRole("status", { name: /Quantity in cart/ });
@@ -36,7 +41,15 @@ test("orders Water Can variants and fulfills the fixture order", async ({ page }
   await expect(quantities.filter({ hasText: /^1$/ })).toHaveCount(1);
   await page.goto(customerApp);
   await expect(quantities.filter({ hasText: /^1$/ })).toHaveCount(2);
-  await page.getByRole("button", { name: "Cart (2)", exact: true }).click();
+  for (const viewport of [{ width: 320, height: 760 }, { width: 1440, height: 900 }]) {
+    await page.setViewportSize(viewport);
+    await menu.getByRole("heading", { name: "New water can · 20 L" }).scrollIntoViewIfNeeded();
+    await expect(viewCart).toHaveText("View cart (2)");
+    await expect(viewCart).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: testInfo.outputPath(`water-can-cart-action-${viewport.width}.png`) });
+  }
+  await viewCart.click();
+  await expect(page.getByRole("heading", { name: "Fixture cart" })).toBeFocused();
   await page.getByRole("button", { name: "Place fixture order" }).click();
   await expect(page.getByRole("button", { name: "Cart", exact: true })).toBeVisible();
 
@@ -188,8 +201,9 @@ test("uses the selected Zonity or defaults to the first resident membership with
     route.fulfill({ json: { memberships } }));
   await page.route(url => url.pathname === "/api/offering/v1/menus", route =>
     route.fulfill({ json: { menus: [], items: [] } }));
+  let lines = [];
   await page.route(url => url.pathname === "/api/offering/v1/cart", route =>
-    route.fulfill({ json: { lines: [] } }));
+    route.fulfill({ json: { lines } }));
 
   await signIn(page, "customer");
   const header = page.getByRole("banner");
@@ -203,6 +217,7 @@ test("uses the selected Zonity or defaults to the first resident membership with
   await expect(cart.getByText("Cart", { exact: true })).toBeVisible();
   await expect(cart.locator("svg")).toBeVisible();
   await expect(cart.locator(".cart-badge")).toBeHidden();
+  await expect(page.getByRole("link", { name: /^View cart/ })).toHaveCount(0);
   await expect(page.getByLabel("Delivery Zonity")).toHaveCount(0);
   await expect(page.getByText("Lakeview Residency")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Order activity" })).toHaveCount(0);
@@ -213,8 +228,23 @@ test("uses the selected Zonity or defaults to the first resident membership with
   await expect(cart).toHaveAttribute("href", "/app/cart?zone_id=home");
 
   memberships = [visiting];
+  lines = [{ id: "water-refill", quantity: 2 }];
   await page.goto(customerApp);
-  await expect(cart).toHaveAttribute("href", "/app/cart?zone_id=visiting");
+  await expect(header.getByRole("link", { name: "Cart (2)", exact: true })).toHaveAttribute("href", "/app/cart?zone_id=visiting");
+  const viewCart = page.getByRole("link", { name: "View cart (2)" });
+  await expect(viewCart).toHaveAttribute("href", "/app/cart?zone_id=visiting");
+  lines = [];
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+  await expect(viewCart).toHaveCount(0);
+  lines = [{ id: "water-refill", quantity: 2 }];
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+  await expect(viewCart).toBeVisible();
+  await page.route(url => url.pathname === "/app/cart", route => route.fulfill({
+    contentType: "text/html", body: "<!doctype html><title>Cart</title><h1>Platform cart</h1>"
+  }));
+  await viewCart.click();
+  await expect(page).toHaveURL(/\/app\/cart\?zone_id=visiting$/);
+  await expect(page.getByRole("heading", { name: "Platform cart" })).toBeVisible();
 });
 
 test("switches fixture cases in the preview without losing the demo cart", async ({ page }, testInfo) => {

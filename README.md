@@ -64,16 +64,16 @@ KIT=../appliance-code/mini-apps/kit make preview
 
 Open the printed customer and provider URLs in the same browser profile.
 
-1. Click **Sign in as fixture customer**. Add a refill and use **Cart**
-   in the header to place a fixture order.
+1. Click **Sign in as fixture customer**. Add a refill, choose **View cart**
+   on the ordering page, and place a fixture order after reviewing the cart.
 2. Click **Sign in as fixture provider**. The order is visible in the queue.
    Accept it and complete delivery. Use **Add item** to try editing
    the fixture menu.
 
 The kit switches audience when you sign in to the other screen. Fixture data
 is stored in the test browser profile. The fixture provider starts with an
-active business and a published menu. On the appliance, **Cart** opens
-the shared checkout.
+active business and a published menu. On the appliance, **View cart** and the
+header **Cart** shortcut both open the shared checkout for the current Zonity.
 
 To use the same browser storage on each run, set `ZONAPP_PREVIEW_PORT` to a
 fixed port. Press Ctrl+C to stop the app and gateway.
@@ -121,7 +121,8 @@ On a clean application appliance with Water Can selected:
 2. Open **Menus** in the provider workspace. Set up and publish a Water Can
    variant.
 3. Sign in as an active member of that Zonity. Open Water Can from **Offerings**
-   or **Mini apps**, add an item, and finish checkout in the platform cart.
+   or **Mini apps**, add an item, and choose **View cart**. Review and place the
+   order in the platform cart.
 4. Accept and complete the order in **Work**. Enter the quantities
    delivered and check the charge under **Customer khata**.
 5. Record a partial payment and check the resulting balance under **My khata**

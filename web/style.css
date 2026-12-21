@@ -69,6 +69,25 @@ button:disabled { opacity: .62; }
   text-decoration: none;
 }
 .cart-control:hover { background: var(--workspace-secondary); }
+.cart-control[aria-disabled="true"], .cart-actions .action[aria-disabled="true"] {
+  opacity: .62;
+  cursor: default;
+}
+.cart-actions {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 1;
+  padding-block: .5rem max(.5rem, env(safe-area-inset-bottom));
+  border-block-start: 1px solid var(--border);
+  background: var(--workspace-bg);
+  text-align: end;
+}
+:root:has(.cart-actions:not([hidden])) {
+  scroll-padding-block-end: calc(var(--workspace-touch-min) + .5rem + max(.5rem, env(safe-area-inset-bottom)) + 1px);
+}
+@media (max-width: 36rem) {
+  .cart-actions .action { inline-size: 100%; justify-content: center; }
+}
 .cart-control svg {
   inline-size: 1.25rem;
   block-size: 1.25rem;

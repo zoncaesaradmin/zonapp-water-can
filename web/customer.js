@@ -30,14 +30,29 @@ async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut) {
   const suppliers = element("div");
   const selection = element("section", undefined, { ariaLabel: "Water Can menu" });
   let refreshPrices;
+  let restoreCart = loadCart;
+  let cartWrites = 0;
+  const cartHref = url("/app/cart", { zone_id: zoneID });
+  const cartActions = element("div", undefined, { className: "cart-actions", hidden: true });
   const cartControl = fixture
-    ? action("", () => fixtureCart(selection, zoneID, loadCart, setCartCount), "cart-control")
-    : link("", url("/app/cart", { zone_id: zoneID }), "cart-control");
+    ? action("", openFixtureCart, "cart-control")
+    : link("", cartHref, "cart-control");
+  const viewCart = fixture ? action("View cart", openFixtureCart, "action") : link("View cart", cartHref, "action");
+  const checkoutControls = [cartControl, viewCart];
+  for (const control of checkoutControls) {
+    control.addEventListener("click", event => {
+      if (cartWrites > 0) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    }, { capture: true });
+  }
   cartControl.append(document.querySelector("#cart-content").content.cloneNode(true));
+  cartActions.append(viewCart);
   const badge = cartControl.querySelector(".cart-badge");
   setCartCount(0);
   cartShortcut.replaceChildren(cartControl);
-  shelf.append(suppliers, selection);
+  shelf.append(suppliers, selection, cartActions);
 
   const menuQuery = { geo_zone_id: zoneID, offering_slug: offering };
   async function queryMenus(query) {
@@ -55,7 +70,9 @@ async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut) {
   window.addEventListener("focus", refreshVisiblePrices);
   document.addEventListener("visibilitychange", refreshVisiblePrices);
   window.addEventListener("pageshow", event => {
-    if (event.persisted) refreshVisiblePrices();
+    if (!event.persisted) return;
+    refreshVisiblePrices();
+    if (cartWrites === 0) void restoreCart().catch(() => {});
   });
 
   async function loadCart() {
@@ -70,9 +87,22 @@ async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut) {
     cartControl.title = label;
     badge.textContent = count > 99 ? "99+" : count;
     badge.hidden = count === 0;
+    viewCart.textContent = count ? `View cart (${count})` : "View cart";
+    cartActions.hidden = count === 0;
+  }
+
+  function updateCheckoutControls() {
+    for (const control of checkoutControls) control.ariaDisabled = cartWrites > 0 ? "true" : null;
+  }
+
+  async function openFixtureCart() {
+    await fixtureCart(selection, zoneID, loadCart, setCartCount);
+    restoreCart = loadCart;
+    cartActions.hidden = true;
   }
 
   async function showItems(id, name) {
+    restoreCart = loadCart;
     selection.replaceChildren();
     const menu = element("div");
     selection.append(menu);
@@ -105,6 +135,14 @@ async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut) {
       }
     }
 
+    restoreCart = async () => {
+      const latest = await loadCart();
+      if (menu.isConnected && !saving) {
+        cart = latest;
+        updateQuantities();
+      }
+    };
+
     function updatePrice(item) {
       const { price, detail } = cards.get(item.id);
       price.textContent = money(item.price_minor, item.currency);
@@ -129,6 +167,8 @@ async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut) {
           if (saving) return;
           const next = Math.max(0, (amounts().get(item.id) ?? 0) + delta);
           saving = true;
+          cartWrites += 1;
+          updateCheckoutControls();
           updateQuantities();
           try {
             await request(cartPath, "PUT", { geo_zone_id: zoneID, item_id: item.id, quantity: next, version: cart.version });
@@ -139,6 +179,8 @@ async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut) {
             throw new Error("The cart changed. Review the latest quantity and try again.");
           } finally {
             saving = false;
+            cartWrites -= 1;
+            updateCheckoutControls();
             updateQuantities();
           }
         });
@@ -184,7 +226,7 @@ async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut) {
     await showItems(supplier.provider_id, supplier.provider_name);
     return;
   }
-  // The header can show the cart even before a supplier is selected.
+  // An existing cart is available before a supplier is selected.
   await loadCart().catch(() => {});
   if (!first.menus.length) {
     suppliers.append(element("p", "No suppliers serve Water Can in this Zonity yet."));
@@ -202,7 +244,11 @@ async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut) {
     }
   };
   append(first);
-  picker.onchange = () => run(null, () => picker.value ? showItems(picker.value, choices.get(picker.value)) : selection.replaceChildren());
+  picker.onchange = () => run(null, () => {
+    if (picker.value) return showItems(picker.value, choices.get(picker.value));
+    restoreCart = loadCart;
+    selection.replaceChildren();
+  });
   let cursor = first.next_cursor;
   if (cursor) {
     const more = action("More suppliers", async () => {
@@ -218,7 +264,9 @@ async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut) {
 async function fixtureCart(target, zone, loadCart, setCartCount) {
   target.replaceChildren();
   const cart = await loadCart();
-  target.append(element("h2", "Fixture cart"));
+  const heading = element("h2", "Fixture cart", { tabIndex: -1 });
+  target.append(heading);
+  heading.focus();
   if (!cart.groups.length) {
     target.append(element("p", "Your fixture cart is empty."));
     return;
