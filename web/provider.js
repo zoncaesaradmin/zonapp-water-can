@@ -1,5 +1,5 @@
 import { action, announce, element, field, link, money, option, request, run, url } from "./workspace.js";
-import { currencyScale, editCustomerAdjustment, editZonityPrice } from "./pricing.js";
+import { currencyScale, editCustomerPricing, editZonityPrice } from "./pricing.js";
 import { confirmDelivery, showKhata } from "./khata.js";
 
 const providerContext = "/api/provider/v1/provider/me";
@@ -68,9 +68,10 @@ async function businessWorkspace(panel, provider, offering, role) {
   const menu = element("section", undefined, { ariaLabel: "Water Can menu management" });
   const orders = element("section", undefined, { ariaLabel: "Water Can orders" });
   panel.append(menu, orders);
+  const work = providerOrders(orders, query, canFulfill, canManage);
   await Promise.all([
-    canManage ? providerMenu(menu, query) : showMenuAccess(menu),
-    providerOrders(orders, query, canFulfill, canManage)
+    canManage ? providerMenu(menu, query, async () => (await work)()) : showMenuAccess(menu),
+    work
   ]);
 }
 
@@ -91,15 +92,20 @@ function showMenuAccess(panel) {
   panel.append(element("p", "A provider administrator can edit and publish the menu."));
 }
 
-async function providerMenu(target, query) {
+async function providerMenu(target, query, refreshOrders) {
   const header = element("h2", "Menu");
   const shortcuts = element("div", undefined, { className: "actions" });
+  const pricingStatus = element("p", undefined, { role: "status", className: "pricing-feedback" });
   const editor = element("div");
   const list = element("div");
   let items = [];
-  target.append(header, shortcuts, editor, list);
+  target.append(header, shortcuts, pricingStatus, editor, list);
   const add = action("Add item", async () => editItem());
-  shortcuts.append(add);
+  const rates = action("Customer pricing", () => editCustomerPricing(query.provider_id, rates, message => {
+    pricingStatus.textContent = message;
+    void refreshOrders();
+  }));
+  shortcuts.append(add, rates);
 
   async function load() {
     let cursor = "";
@@ -244,9 +250,9 @@ async function providerMenu(target, query) {
   try {
     await load();
   } catch (error) {
-    add.hidden = true;
+    add.hidden = rates.hidden = true;
     list.append(element("p", error.status === 404 ? "Enable Water Can access for this business to edit its menu." : error.message),
-      action("Retry menu", async () => { await load(); add.hidden = false; }));
+      action("Retry menu", async () => { await load(); add.hidden = rates.hidden = false; }));
   }
 }
 
@@ -255,6 +261,7 @@ async function providerOrders(target, query, canFulfill, canManage) {
   target.append(orderHeading);
   if (!canFulfill) target.append(element("p", "A provider administrator or operator can update order status."));
   const status = field(target, "Order status", "select");
+  option(status, "open", "Open orders");
   option(status, "", "All statuses");
   for (const [key, name] of Object.entries(labels)) option(status, key, name);
   const list = element("div");
@@ -279,7 +286,7 @@ async function providerOrders(target, query, canFulfill, canManage) {
     for (const order of page.orders) {
       const card = element("article");
       const receipt = order.purchase_id || order.id;
-      card.append(element("h3", `Order ${receipt.slice(-8)}`), element("p", labels[order.status] ?? order.status),
+      card.append(element("h3", `Order ${receipt.slice(0, 8).toUpperCase()}`), element("p", labels[order.status] ?? order.status),
         element("strong", order.delivered_total_minor == null ? money(order.total_minor, order.currency)
           : `Delivery charge ${money(order.delivered_total_minor, order.currency)}`));
       if (order.fulfillment_details) card.append(element("p", order.fulfillment_details));
@@ -292,10 +299,6 @@ async function providerOrders(target, query, canFulfill, canManage) {
       const scope = { provider_id: query.provider_id, order_id: order.id };
       const khata = action("Customer khata", () => showKhata(khata, scope, canManage, order));
       controls.append(khata);
-      if (canManage) {
-        const rate = action("Customer adjustment", () => editCustomerAdjustment(query.provider_id, order, rate));
-        controls.append(rate);
-      }
       for (const [name, next] of (canFulfill ? transitions[order.status] : undefined) ?? []) {
         const save = async delivered_lines => {
           await request(commerce + "/work", "PATCH", {
@@ -315,4 +318,5 @@ async function providerOrders(target, query, canFulfill, canManage) {
   }
   status.onchange = () => run(null, () => load());
   await load();
+  return load;
 }

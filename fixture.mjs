@@ -9,6 +9,7 @@ const memberships = [
 ];
 const offering = "water-can";
 const key = "zonapp-water-can-fixture-v1";
+const openStatuses = ["submitted", "acknowledged", "accepted"];
 const originalRefillID = "fixture-refill";
 const itemDefaults = { provider_id: primarySupplier.id, offering_slug: offering, currency: "INR", published: true, version: 1 };
 const refillItems = [
@@ -194,10 +195,11 @@ export function fixtureAPI(audience, fixtureCase) {
             currencies.get(item.currency).push(item);
           }
           for (const [currency, items] of currencies) {
-            state.orders.unshift({ id: crypto.randomUUID(), purchase_id: purchaseID, provider_id: group.provider_id,
-              provider_name: group.provider_name, currency, status: "submitted",
+            state.orders.unshift({ id: crypto.randomUUID(), purchase_id: purchaseID, provider_id: group.provider_id, geo_zone_id: zoneID,
+              provider_name: group.provider_name, currency, status: "submitted", created_at: new Date().toISOString(),
               total_minor: items.reduce((total, item) => total + item.price_minor * item.quantity, 0),
               lines: items.map((item, index) => ({ quantity: item.quantity, line_number: index + 1, unit_price_minor: item.price_minor,
+                base_price_minor: item.base_price_minor ?? item.price_minor,
                 offering_name: `${item.name} · ${item.variant}` })) });
           }
           for (const item of group.lines) delete cart.quantities[item.id];
@@ -224,6 +226,18 @@ export function fixtureAPI(audience, fixtureCase) {
       const providerItems = state.items.filter(item => item.provider_id === providerID);
       if (!offeringEnabled && route.pathname.startsWith("/api/provider/v1/offering/menu-")) throw new RequestError(404);
       switch (route.pathname) {
+      case "/api/provider/v1/offering/pricing-customers": {
+        const reference = (route.searchParams.get("order_ref") ?? "").trim().toLowerCase().replace(/^order /, "");
+        if (reference && !/^[a-f0-9]{8,32}$/.test(reference)) throw new RequestError(400, "Enter the order number shown in Work.");
+        const customers = new Map();
+        for (const order of state.orders) {
+          const receipt = order.purchase_id || order.id;
+          if (order.provider_id !== providerID || !receipt.replaceAll("-", "").startsWith(reference) || customers.has(order.currency)) continue;
+          customers.set(order.currency, { order_id: order.id, order_reference: receipt, currency: order.currency,
+            fulfillment_details: order.fulfillment_details ?? "", ordered_at: order.created_at });
+        }
+        return { customers: [...customers.values()] };
+      }
       case "/api/provider/v1/offering/water-khata": {
         const orderID = data?.order_id ?? route.searchParams.get("order_id");
         const order = state.orders.find(row => row.id === orderID && row.provider_id === providerID);
@@ -264,6 +278,19 @@ export function fixtureAPI(audience, fixtureCase) {
         if (method === "GET") return { amount_minor: prices[priceKey] ?? null, currency, default_price_minor: item?.price_minor };
         if (data.amount_minor == null || (order && data.amount_minor === 0)) delete prices[priceKey];
         else prices[priceKey] = data.amount_minor;
+        if (order) {
+          for (const active of state.orders.filter(row => row.provider_id === providerID && row.currency === currency && openStatuses.includes(row.status))) {
+            if (active.lines.some(line => line.unit_price_minor === undefined)) continue;
+            active.total_minor = 0;
+            for (const line of active.lines) {
+              const variant = providerItems.find(entry => entry.currency === currency && `${entry.name} · ${entry.variant}` === line.offering_name);
+              const zonityPrice = variant && state.zonityPrices[JSON.stringify([variant.id, active.geo_zone_id, currency])];
+              line.base_price_minor ??= zonityPrice ?? variant?.price_minor ?? line.unit_price_minor;
+              line.unit_price_minor = Math.max(0, line.base_price_minor + (prices[priceKey] ?? 0));
+              active.total_minor += line.unit_price_minor * line.quantity;
+            }
+          }
+        }
         save();
         return null;
       }
@@ -299,7 +326,8 @@ export function fixtureAPI(audience, fixtureCase) {
         if (!offeringEnabled) throw new RequestError(404);
         const orders = state.orders.filter(order => (order.provider_id ?? primarySupplier.id) === providerID);
         const status = route.searchParams.get("status");
-        if (method === "GET") return { orders: orders.filter(order => !status || order.status === status) };
+        if (method === "GET") return { orders: orders.filter(order => !status || order.status === status ||
+          (status === "open" && openStatuses.includes(order.status))) };
         const order = orders.find(order => order.id === data.order_id);
         if (!order) throw new RequestError(409);
         if (data.next_status === "fulfilled") {

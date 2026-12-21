@@ -1,6 +1,7 @@
 import { announce, element, field, money, option, request, run, url, workspaceDialog } from "./workspace.js";
 
 const pricingPath = "/api/provider/v1/offering/menu-pricing";
+const customersPath = "/api/provider/v1/offering/pricing-customers";
 const zonitiesPath = "/api/provider/v1/offering/menu-zonities";
 
 export function currencyScale(currency) {
@@ -10,32 +11,49 @@ export function currencyScale(currency) {
 
 function renderRate(target, price, key, customer) {
   const form = element("form");
+  const dialog = target.closest("dialog");
   const scale = currencyScale(price.currency);
   const value = field(form, `${customer ? "Adjustment per can" : "Price per can"} (${price.currency})`, "input", {
-    type: "number", step: 1 / scale, required: true,
+    type: "number", step: customer ? 1 : 1 / scale, required: true,
     value: price.amount_minor == null && !customer ? "" : (price.amount_minor ?? 0) / scale
   });
-  if (!customer) value.min = "0";
+  if (customer) {
+    value.defaultValue = value.value;
+    value.oninput = () => {
+      // Use the edited amount as the step base so each step keeps its fractional part.
+      value.defaultValue = value.value;
+    };
+  } else {
+    value.min = "0";
+  }
   const help = customer
-    ? "For this customer’s future orders, enter a positive amount for a surcharge, a negative amount for a discount, or zero for standard pricing."
+    ? "This adjustment applies to open and future orders. Use a positive amount for a surcharge, a negative amount for a discount, or zero for standard pricing."
     : `Supplier default is ${money(price.default_price_minor, price.currency)}. The Zonity price applies before any customer adjustment.`;
   form.append(element("p", help));
   const problem = element("p", undefined, { role: "alert" });
   const save = element("button", "Save rate", { type: "submit" });
   const controls = element("div", undefined, { className: "actions" });
   const clear = element("button", customer ? "Remove adjustment" : "Use supplier default", { type: "button", className: "secondary" });
+  const canClear = price.amount_minor != null && (!customer || price.amount_minor !== 0);
   clear.onclick = () => run(clear, () => write(null), problem);
-  clear.disabled = price.amount_minor == null || (customer && price.amount_minor === 0);
+  clear.disabled = !canClear;
   controls.append(save, clear);
   form.append(controls, problem);
   target.replaceChildren(form);
 
   async function write(amount) {
-    await request(pricingPath, "PUT", { ...key, amount_minor: amount });
-    value.value = amount == null && !customer ? "" : (amount ?? 0) / scale;
-    clear.disabled = amount == null;
-    announce(amount == null ? "Standard pricing restored." : "Rate saved for future orders.");
-    target.closest("dialog").close();
+    value.disabled = save.disabled = clear.disabled = true;
+    customer?.setSaving(true);
+    try {
+      await request(pricingPath, "PUT", { ...key, amount_minor: amount });
+      if (customer) customer.onSaved(amount);
+      else announce(amount == null ? "Standard pricing restored." : "Rate saved for future orders.");
+      dialog.close();
+    } finally {
+      value.disabled = save.disabled = false;
+      clear.disabled = !canClear;
+      customer?.setSaving(false);
+    }
   }
 
   form.onsubmit = event => {
@@ -51,14 +69,67 @@ function renderRate(target, price, key, customer) {
   };
 }
 
-export async function editCustomerAdjustment(providerID, order, opener) {
-  const key = { provider_id: providerID, order_id: order.id };
-  const price = await request(url(pricingPath, key));
-  const dialog = workspaceDialog("Customer adjustment", opener);
+export async function editCustomerPricing(providerID, opener, onSaved) {
+  const dialog = workspaceDialog("Customer pricing", opener);
+  const form = element("form");
+  const reference = field(form, "Find by order number", "input", { type: "search", maxLength: 38 });
+  const search = element("button", "Search", { type: "submit" });
+  form.append(search);
+  const selection = element("div");
+  const picker = field(selection, "Customer", "select");
+  const problem = element("p", undefined, { role: "alert" });
+  const notice = element("p", undefined, { role: "status" });
   const rate = element("div");
-  dialog.append(rate);
-  renderRate(rate, price, key, true);
-  rate.querySelector("input").focus();
+  const close = dialog.querySelector(".dialog-header button");
+  dialog.addEventListener("cancel", event => {
+    if (close.disabled) event.preventDefault();
+  });
+  dialog.append(form, selection, notice, problem, rate);
+  let customers = [];
+  let sequence = 0;
+  async function load() {
+    ++sequence;
+    picker.replaceChildren();
+    picker.disabled = true;
+    rate.replaceChildren();
+    notice.textContent = "";
+    const list = await request(url(customersPath, { provider_id: providerID, order_ref: reference.value.trim() }));
+    customers = list.customers;
+    option(picker, "", "Choose a customer");
+    for (const customer of customers) {
+      option(picker, customer.order_id, `Order ${customer.order_reference.slice(0, 8).toUpperCase()} · ${customer.currency}`);
+    }
+    picker.disabled = !customers.length;
+    if (!customers.length) notice.textContent = reference.value.trim()
+      ? "No Water Can customer matched that order number." : "Customers appear here after their first Water Can order.";
+  }
+  form.onsubmit = event => {
+    event.preventDefault();
+    return run(search, load, problem);
+  };
+  picker.onchange = () => run(null, async () => {
+    const requestID = ++sequence;
+    rate.replaceChildren();
+    const selected = customers.find(customer => customer.order_id === picker.value);
+    if (!selected) return;
+    const key = { provider_id: providerID, order_id: selected.order_id };
+    const price = await request(url(pricingPath, key));
+    if (requestID !== sequence) return;
+    renderRate(rate, price, key, {
+      setSaving(pending) {
+        reference.disabled = search.disabled = picker.disabled = close.disabled = pending;
+      },
+      onSaved(amount) {
+        const orderReference = selected.order_reference.slice(0, 8).toUpperCase();
+        const change = amount === null ? "Standard pricing restored"
+          : `${money(Math.abs(amount), price.currency)} ${amount < 0 ? "discount" : "surcharge"} per can saved`;
+        onSaved(`Order ${orderReference} · ${change} for open and future orders.`);
+      }
+    });
+    if (selected.fulfillment_details) rate.prepend(element("p", selected.fulfillment_details));
+  }, problem);
+  await run(search, load, problem);
+  reference.focus();
 }
 
 export async function editZonityPrice(providerID, item, opener) {
@@ -100,7 +171,7 @@ export async function editZonityPrice(providerID, item, opener) {
     const key = { provider_id: providerID, item_id: item.id, geo_zone_id: picker.value };
     try {
       const price = await request(url(pricingPath, key));
-      if (requestID === sequence) renderRate(rate, price, key, false);
+      if (requestID === sequence) renderRate(rate, price, key);
     } catch (error) {
       if (requestID !== sequence) return;
       if (error.status !== 404) throw error;

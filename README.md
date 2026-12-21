@@ -2,7 +2,8 @@
 
 Customers open the Water Can Zonapp, browse their suppliers, and place orders
 using the shared cart. On the appliance, providers manage variants and prices
-in **Menus**, and handle delivery, customer adjustments and khata in **Work**.
+in **Menus**, and handle deliveries and khata in **Work**. Work opens to active
+orders. Use the status filter to see closed orders.
 
 The app's browser calls the existing platform APIs using each audience's
 same-origin session. The platform owns provider roles, geographic eligibility,
@@ -13,17 +14,18 @@ screens and their scoped workspace endpoint.
 
 The provider administrator sets the supplier default when editing a variant
 in **Menus**. Expand the item and use **Zonity price** on the variant to set a
-price for a Zonity the supplier serves. In **Work**, use **Customer adjustment**
-on one of the supplier's existing orders
-to set a surcharge or discount per can for that customer in the order currency.
-The adjustment applies to future purchases across the supplier's Zonities.
-The customer sees the effective price and any adjustment before checkout.
+price for a Zonity the supplier serves. Open **Customer pricing** in the
+Water Can menu to set or clear a surcharge or discount per can in the order
+currency. Select a recent customer or look up an earlier order by its number.
+The adjustment applies to new and open orders across the supplier's Zonities.
+Both the provider's Work page and the customer's Activity page show the updated
+amount. Completed, declined, and cancelled orders keep their recorded amounts.
 
 ## Monthly khata
 
 - In **Work**, the supplier accepts an order, selects **Mark completed**, and
   enters how many cans arrived for each item. Water Can charges those quantities
-  at the unit prices saved at checkout. An order closed with a partial delivery
+  at the unit prices in effect when delivery is confirmed. An order closed with a partial delivery
   is complete and its undelivered cans are excluded from the balance.
 - Customers open **My khata**. Suppliers open **Customer khata** from an order
   for that customer. Both show delivered cans, monthly charges, payments,

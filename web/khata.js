@@ -53,17 +53,18 @@ export async function showKhata(opener, scope, canManage, order) {
   const year = field(periodForm, "Year", "input", {
     type: "number", required: true, min: "1", max: currentYear, step: "1", value: currentYear
   });
-  const loadMonth = element("button", "Show month", { type: "submit", className: "secondary" });
   const status = element("p", undefined, { role: "status" });
   const problem = element("p", undefined, { role: "alert" });
+  const retry = element("button", "Retry statement", { type: "button", className: "secondary", hidden: true });
   const content = element("div");
-  periodForm.append(loadMonth);
   if (order) {
     const receipt = order.purchase_id || order.id;
-    dialog.append(element("p", `Order ${receipt.slice(-8)}`));
+    dialog.append(element("p", `Order ${receipt.slice(0, 8).toUpperCase()}`));
     if (order.fulfillment_details) dialog.append(element("p", order.fulfillment_details));
   }
-  dialog.append(periodForm, status, problem, content);
+  dialog.append(periodForm, status, problem, retry, content);
+  let selected = initial.month;
+  let requestNumber = 0;
   let savePending = false;
   const close = dialog.querySelector(".dialog-header button");
   dialog.addEventListener("cancel", event => {
@@ -80,24 +81,50 @@ export async function showKhata(opener, scope, canManage, order) {
     }
     period.value = month.slice(5);
   }
-  year.onchange = () => {
-    if (!year.checkValidity()) return;
-    const selectedYear = year.value.padStart(4, "0");
+  function selectPeriod() {
+    if (savePending) return;
+    if (!year.reportValidity()) {
+      period.value = selected.slice(5);
+      return;
+    }
+    const selectedYear = String(year.valueAsNumber).padStart(4, "0");
     const month = selectedYear === initial.current_month.slice(0, 4) && period.value > initial.current_month.slice(5)
       ? initial.current_month.slice(5) : period.value;
-    setMonths(`${selectedYear}-${month}`);
-  };
+    const next = `${selectedYear}-${month}`;
+    if (selectedYear !== selected.slice(0, 4)) setMonths(next);
+    if (next !== selected) void loadPeriod(next);
+  }
+  period.onchange = year.onchange = selectPeriod;
   periodForm.onsubmit = event => {
     event.preventDefault();
-    if (savePending) return;
-    return run(loadMonth, async () => {
-      render(await load(`${year.value.padStart(4, "0")}-${period.value}`));
-      status.textContent = "";
-    }, problem);
+    selectPeriod();
+  };
+  retry.onclick = () => {
+    period.focus();
+    void loadPeriod(selected);
   };
 
+  async function loadPeriod(month) {
+    selected = month;
+    const sequence = ++requestNumber;
+    status.textContent = "Loading statement…";
+    problem.textContent = "";
+    retry.hidden = true;
+    content.replaceChildren();
+    try {
+      const statement = await load(month);
+      if (dialog.open && sequence === requestNumber) render(statement);
+    } catch (error) {
+      if (dialog.open && sequence === requestNumber) {
+        problem.textContent = error.message;
+        retry.hidden = false;
+      }
+    } finally {
+      if (sequence === requestNumber) status.textContent = "";
+    }
+  }
+
   function render(statement) {
-    setMonths(statement.month);
     const monthLabel = label.format(new Date(`${statement.month}-01T00:00:00Z`));
     content.replaceChildren(element("h4", monthLabel));
     if (!statement.accounts.length) content.append(element("p", "No Water Can khata activity for this period."));
@@ -133,15 +160,24 @@ export async function showKhata(opener, scope, canManage, order) {
     let recorded = false;
     let previous;
     let key;
+    function setPaymentPending(pending) {
+      savePending = close.disabled = period.disabled = year.disabled = pending;
+    }
     async function refreshBalance() {
       render(await load(month));
-      status.textContent = "Payment recorded.";
-      loadMonth.focus();
     }
-    refresh.onclick = () => run(refresh, refreshBalance, error);
+    refresh.onclick = async () => {
+      setPaymentPending(true);
+      try {
+        await run(refresh, refreshBalance, error);
+      } finally {
+        setPaymentPending(false);
+        (refresh.isConnected ? refresh : period).focus();
+      }
+    };
     form.onsubmit = event => {
       event.preventDefault();
-      if (recorded || savePending || loadMonth.disabled) return;
+      if (!refresh.hidden || savePending) return;
       return run(save, async () => {
         const value = amount.valueAsNumber;
         const minor = Math.round(value * scale);
@@ -157,8 +193,7 @@ export async function showKhata(opener, scope, canManage, order) {
         const payload = JSON.stringify([minor, detail]);
         if (payload !== previous) key = crypto.randomUUID();
         previous = payload;
-        savePending = true;
-        close.disabled = loadMonth.disabled = true;
+        setPaymentPending(true);
         try {
           await request(providerPath, "POST", { ...paymentScope, amount_minor: minor, reference: detail }, { "Idempotency-Key": key });
           recorded = true;
@@ -169,12 +204,15 @@ export async function showKhata(opener, scope, canManage, order) {
           status.textContent = "Payment recorded.";
           await refreshBalance();
         } catch (error) {
-          if (!recorded && error.status === 409) throw new Error("The payment conflicts with the current balance. Show the month again before retrying.");
+          if (!recorded && error.status === 409) {
+            save.hidden = true;
+            refresh.hidden = false;
+            throw new Error("The payment conflicts with the current balance. Refresh the balance before retrying.");
+          }
           throw error;
         } finally {
-          savePending = false;
-          close.disabled = loadMonth.disabled = false;
-          if (recorded) (refresh.isConnected ? refresh : loadMonth).focus();
+          setPaymentPending(false);
+          if (!refresh.hidden) (refresh.isConnected ? refresh : period).focus();
         }
       }, error);
     };
@@ -182,5 +220,6 @@ export async function showKhata(opener, scope, canManage, order) {
     card.append(form);
   }
 
+  setMonths(initial.month);
   render(initial);
 }
