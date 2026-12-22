@@ -242,10 +242,11 @@ test("uses the selected Zonity or defaults to the first resident membership with
   await signIn(page, "customer");
   const header = page.getByRole("banner");
   const cart = header.getByRole("link", { name: "Cart", exact: true });
+  const cartDestination = zone => new RegExp(`/app/cart\\?zone_id=${zone}&source=water-can&checkout_id=[0-9a-f]{32}$`);
   const home = header.getByRole("link", { name: "Dashboard", exact: true });
   await expect(home.locator('img[src$="logo-circle.png"]')).toHaveJSProperty("naturalWidth", 1024);
   await expect.poll(() => home.locator('img[src$="dashboard.svg"]').evaluate(icon => icon.naturalWidth)).toBeGreaterThan(0);
-  await expect(cart).toHaveAttribute("href", "/app/cart?zone_id=home");
+  await expect(cart).toHaveAttribute("href", cartDestination("home"));
   await expect(home).toHaveAttribute("href", "/app");
   await expect(home).toHaveText("Dashboard");
   await expect(cart.getByText("Cart", { exact: true })).toBeVisible();
@@ -257,16 +258,16 @@ test("uses the selected Zonity or defaults to the first resident membership with
   await expect(page.getByRole("link", { name: "Order activity" })).toHaveCount(0);
 
   await page.goto(`${customerApp}?zone_id=visiting`);
-  await expect(cart).toHaveAttribute("href", "/app/cart?zone_id=visiting");
+  await expect(cart).toHaveAttribute("href", cartDestination("visiting"));
   await page.goto(`${customerApp}?zone_id=unknown`);
-  await expect(cart).toHaveAttribute("href", "/app/cart?zone_id=home");
+  await expect(cart).toHaveAttribute("href", cartDestination("home"));
 
   memberships = [visiting];
   lines = [{ id: "water-refill", quantity: 2 }];
   await page.goto(customerApp);
-  await expect(header.getByRole("link", { name: "Cart (2)", exact: true })).toHaveAttribute("href", "/app/cart?zone_id=visiting");
+  await expect(header.getByRole("link", { name: "Cart (2)", exact: true })).toHaveAttribute("href", cartDestination("visiting"));
   const viewCart = page.getByRole("link", { name: "View cart (2)" });
-  await expect(viewCart).toHaveAttribute("href", "/app/cart?zone_id=visiting");
+  await expect(viewCart).toHaveAttribute("href", cartDestination("visiting"));
   lines = [];
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
   await expect(viewCart).toHaveCount(0);
@@ -277,7 +278,7 @@ test("uses the selected Zonity or defaults to the first resident membership with
     contentType: "text/html", body: "<!doctype html><title>Cart</title><h1>Platform cart</h1>"
   }));
   await viewCart.click();
-  await expect(page).toHaveURL(/\/app\/cart\?zone_id=visiting$/);
+  await expect(page).toHaveURL(cartDestination("visiting"));
   await expect(page.getByRole("heading", { name: "Platform cart" })).toBeVisible();
 });
 
@@ -346,6 +347,15 @@ test("switches supplier menus, groups cart items, and routes orders to each supp
   await supplier.selectOption({ label: "Southside Water Supply" });
   await expect(menu.getByRole("status", { name: "Quantity in cart for Water refill · 10 L" })).toHaveText("1");
   await expect(menu.getByRole("heading", { name: "Purified water refill · 12 L" })).toBeHidden();
+  await cart.click();
+  await page.getByRole("button", { name: "Back to Water Can" }).click();
+  await expect(supplier).toHaveValue("fixture-water-supply");
+  await expect(menu.getByRole("status", { name: "Quantity in cart for Water refill · 10 L" })).toHaveText("1");
+  await expect(cart).toBeFocused();
+  await cart.click();
+  await expect(menu.getByRole("heading", { name: "Fixture cart" })).toBeVisible();
+  await page.goBack();
+  await expect(menu.getByRole("heading", { name: "Southside Water Supply" })).toBeVisible();
   await cart.click();
   const southside = menu.getByRole("region", { name: "Southside Water Supply" });
   const blueSpring = menu.getByRole("region", { name: "Blue Spring Water Depot" });

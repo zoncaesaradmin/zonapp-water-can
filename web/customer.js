@@ -1,5 +1,6 @@
 import { action, element, field, link, money, option, request, run, url } from "./workspace.js";
 import { showKhata } from "./khata.js";
+import { createWorkspaceBack } from "./workspace-header/header.js";
 
 const menusPath = "/api/offering/v1/menus";
 const cartPath = "/api/offering/v1/cart";
@@ -32,18 +33,28 @@ async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut) {
   let refreshPrices;
   let restoreCart = loadCart;
   let cartWrites = 0;
-  const cartHref = url("/app/cart", { zone_id: zoneID });
+  let selectedSupplier;
+  let fixtureCartOpen = false;
+  let cartOpener;
+  const shoppingURL = new URL(location.href);
+  const requestedSupplier = shoppingURL.searchParams.get("supplier_id");
+  const requestedCheckout = shoppingURL.searchParams.get("checkout_id");
+  const checkoutID = /^[0-9a-f]{32}$/.test(requestedCheckout ?? "") ? requestedCheckout
+    : Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("");
+  const cartHref = url("/app/cart", { zone_id: zoneID, source: "water-can", checkout_id: checkoutID });
   const cartActions = element("div", undefined, { className: "cart-actions", hidden: true });
   const cartControl = fixture
-    ? action("", openFixtureCart, "cart-control")
+    ? action("", () => openFixtureCart(cartControl), "cart-control")
     : link("", cartHref, "cart-control");
-  const viewCart = fixture ? action("View cart", openFixtureCart, "action") : link("View cart", cartHref, "action");
+  const viewCart = fixture ? action("View cart", () => openFixtureCart(viewCart), "action") : link("View cart", cartHref, "action");
   const checkoutControls = [cartControl, viewCart];
   for (const control of checkoutControls) {
     control.addEventListener("click", event => {
       if (cartWrites > 0) {
         event.preventDefault();
         event.stopImmediatePropagation();
+      } else if (!fixture && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+        history.replaceState({ ...history.state, waterCanCartReturn: { scroll: window.scrollY, pageAction: control === viewCart } }, "");
       }
     }, { capture: true });
   }
@@ -72,8 +83,28 @@ async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut) {
   window.addEventListener("pageshow", event => {
     if (!event.persisted) return;
     refreshVisiblePrices();
-    if (cartWrites === 0) void restoreCart().catch(() => {});
+    if (cartWrites === 0) void restoreCart().then(restoreShoppingPosition).catch(() => {});
   });
+
+  function restoreShoppingPosition() {
+    const previous = history.state?.waterCanCartReturn;
+    if (!previous || !shelf.isConnected) return;
+    history.replaceState({ ...history.state, waterCanCartReturn: null }, "");
+    window.scrollTo(0, previous.scroll);
+    (previous.pageAction && !cartActions.hidden ? viewCart : cartControl).focus({ preventScroll: true });
+  }
+
+  function rememberSupplier(id) {
+    if (fixture) return;
+    shoppingURL.searchParams.set("zone_id", zoneID);
+    shoppingURL.searchParams.set("checkout_id", checkoutID);
+    if (id) shoppingURL.searchParams.set("supplier_id", id);
+    else shoppingURL.searchParams.delete("supplier_id");
+    history.replaceState(history.state, "", shoppingURL);
+    cartControl.href = viewCart.href = url("/app/cart", {
+      zone_id: zoneID, source: "water-can", checkout_id: checkoutID, supplier_id: id
+    });
+  }
 
   async function loadCart() {
     const cart = await request(url(cartPath, { geo_zone_id: zoneID }));
@@ -95,13 +126,25 @@ async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut) {
     for (const control of checkoutControls) control.ariaDisabled = cartWrites > 0 ? "true" : null;
   }
 
-  async function openFixtureCart() {
-    await fixtureCart(selection, zoneID, loadCart, setCartCount);
+  async function renderFixtureCart() {
+    fixtureCartOpen = true;
+    const cart = element("div");
+    selection.replaceChildren(cart);
     restoreCart = loadCart;
     cartActions.hidden = true;
+    await fixtureCart(cart, zoneID, loadCart, setCartCount);
+    if (cart.isConnected) cartActions.hidden = true;
+  }
+
+  function openFixtureCart(opener) {
+    cartOpener = opener;
+    if (!history.state?.waterCanFixtureCart) history.pushState({ ...history.state, waterCanFixtureCart: true }, "");
+    return renderFixtureCart();
   }
 
   async function showItems(id, name) {
+    selectedSupplier = { id, name };
+    rememberSupplier(id);
     restoreCart = loadCart;
     selection.replaceChildren();
     const menu = element("div");
@@ -220,16 +263,38 @@ async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut) {
     };
   }
 
+  if (fixture && history.state?.waterCanFixtureCart) {
+    history.replaceState({ ...history.state, waterCanFixtureCart: false }, "");
+  }
+  if (fixture) window.addEventListener("popstate", () => {
+    if (!shelf.isConnected) return;
+    if (history.state?.waterCanFixtureCart) {
+      void run(null, renderFixtureCart);
+    } else if (fixtureCartOpen) {
+      fixtureCartOpen = false;
+      void run(null, async () => {
+        if (selectedSupplier) await showItems(selectedSupplier.id, selectedSupplier.name);
+        else {
+          selection.replaceChildren();
+          await loadCart();
+        }
+        cartOpener?.focus();
+      });
+    }
+  });
   const first = await queryMenus({});
   if (first.menus.length === 1 && !first.next_cursor) {
     const [supplier] = first.menus;
     await showItems(supplier.provider_id, supplier.provider_name);
+    restoreShoppingPosition();
     return;
   }
   // An existing cart is available before a supplier is selected.
   await loadCart().catch(() => {});
+  rememberSupplier();
   if (!first.menus.length) {
     suppliers.append(element("p", "No suppliers serve Water Can in this Zonity yet."));
+    restoreShoppingPosition();
     return;
   }
 
@@ -244,8 +309,21 @@ async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut) {
     }
   };
   append(first);
+  if (requestedSupplier && !choices.has(requestedSupplier) && first.next_cursor && !fixture) {
+    append(await queryMenus({ provider_id: requestedSupplier }));
+  }
+  if (choices.has(requestedSupplier)) {
+    picker.value = requestedSupplier;
+    await showItems(requestedSupplier, choices.get(requestedSupplier));
+  }
   picker.onchange = () => run(null, () => {
+    if (fixtureCartOpen && history.state?.waterCanFixtureCart) {
+      fixtureCartOpen = false;
+      history.replaceState({ ...history.state, waterCanFixtureCart: false }, "");
+    }
     if (picker.value) return showItems(picker.value, choices.get(picker.value));
+    selectedSupplier = undefined;
+    rememberSupplier();
     restoreCart = loadCart;
     selection.replaceChildren();
   });
@@ -259,13 +337,16 @@ async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut) {
     });
     suppliers.append(more);
   }
+  restoreShoppingPosition();
 }
 
 async function fixtureCart(target, zone, loadCart, setCartCount) {
   target.replaceChildren();
   const cart = await loadCart();
   const heading = element("h2", "Fixture cart", { tabIndex: -1 });
-  target.append(heading);
+  const title = element("div", undefined, { className: "actions" });
+  title.append(createWorkspaceBack({ label: "Back to Water Can", onBack: () => history.back() }), heading);
+  target.append(title);
   heading.focus();
   if (!cart.groups.length) {
     target.append(element("p", "Your fixture cart is empty."));
