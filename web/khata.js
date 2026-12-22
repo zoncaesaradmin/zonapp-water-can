@@ -3,17 +3,25 @@ import { currencyScale } from "./pricing.js";
 
 const providerPath = "/api/provider/v1/offering/water-khata";
 const customerPath = "/api/offering/v1/water-khata";
+export const maxWaterDeliveryQuantity = 1000;
 
 export function confirmDelivery(order, opener, saveDelivery, fallback) {
   const dialog = workspaceDialog("Confirm delivery", opener);
   const form = element("form");
-  form.append(element("p", "Enter the number of cans actually delivered for each item. Enter 0 for an undelivered item."));
+  form.append(element("p", "Enter the final quantity delivered for each item. Enter 0 for any undelivered item."));
   const counts = order.lines.map(line => field(form, `${line.offering_name} (${line.quantity} ordered)`, "input", {
-    type: "number", required: true, step: "1", min: "0", max: line.quantity
+    type: "number", required: true, step: "1", min: "0", max: maxWaterDeliveryQuantity
   }));
+  const charge = element("output", undefined, { hidden: true });
   const problem = element("p", undefined, { role: "alert" });
   const save = element("button", "Confirm delivery", { type: "submit" });
-  form.append(save, problem);
+  form.append(charge, save, problem);
+  form.addEventListener("input", () => {
+    const amount = counts.reduce((total, input, index) => total + input.valueAsNumber * order.lines[index].unit_price_minor, 0);
+    charge.hidden = !counts.every(input => input.validity.valid) || !Number.isSafeInteger(amount);
+    if (!charge.hidden) charge.textContent = `Final delivery charge ${money(amount, order.currency)}`;
+    problem.textContent = "";
+  });
   dialog.append(form);
   counts[0]?.focus();
   const close = dialog.querySelector(".dialog-header button");

@@ -1,6 +1,6 @@
 import { action, element, field, link, money, option, request, run, url } from "./workspace.js";
 import { showKhata } from "./khata.js";
-import { createWorkspaceBack, workspaceBackDestination } from "./workspace-header/header.js";
+import { workspaceBackDestination } from "./workspace-header/header.js";
 
 const menusPath = "/api/offering/v1/menus";
 const cartPath = "/api/offering/v1/cart";
@@ -34,13 +34,12 @@ export async function customerScreen(content, offering, fixture, cartShortcut, h
   if (parent.pathname.startsWith("/app/offerings") && !parent.searchParams.has("zone_id") && memberships.length > 1) {
     parent.searchParams.set("zone_id", zoneID);
   }
-  const backControl = header.setPrevious({ ...back, href: parent.href });
   const shelf = element("section", undefined, { ariaLabel: "Available suppliers" });
   content.append(shelf);
-  await showSuppliers(shelf, zoneID, offering, fixture, cartShortcut, backControl);
+  await showSuppliers(shelf, zoneID, offering, fixture, cartShortcut, header, { ...back, href: parent.href });
 }
 
-async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut, backControl) {
+async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut, header, shoppingBack) {
   const suppliers = element("div");
   const selection = element("section", undefined, { ariaLabel: "Water Can menu" });
   let refreshPrices;
@@ -49,6 +48,7 @@ async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut, bac
   let selectedSupplier;
   let fixtureCartOpen = false;
   let cartOpener;
+  let backControl = header.setPrevious(shoppingBack);
   const shoppingURL = new URL(location.href);
   const requestedSupplier = shoppingURL.searchParams.get("supplier_id");
   const requestedCheckout = shoppingURL.searchParams.get("checkout_id");
@@ -137,12 +137,17 @@ async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut, bac
 
   function updateCheckoutControls() {
     for (const control of checkoutControls) control.ariaDisabled = cartWrites > 0 ? "true" : null;
-    backControl.ariaDisabled = cartWrites > 0 ? "true" : null;
+    if (!fixtureCartOpen) backControl.ariaDisabled = cartWrites > 0 ? "true" : null;
+  }
+
+  function showShoppingBack() {
+    backControl = header.setPrevious(shoppingBack);
+    updateCheckoutControls();
   }
 
   async function renderFixtureCart() {
     fixtureCartOpen = true;
-    backControl.hidden = true;
+    header.setPrevious({ label: "Back to Water Can", onBack: () => history.back() });
     const cart = element("div");
     selection.replaceChildren(cart);
     restoreCart = loadCart;
@@ -287,7 +292,7 @@ async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut, bac
       void run(null, renderFixtureCart);
     } else if (fixtureCartOpen) {
       fixtureCartOpen = false;
-      backControl.hidden = false;
+      showShoppingBack();
       void run(null, async () => {
         if (selectedSupplier) await showItems(selectedSupplier.id, selectedSupplier.name);
         else {
@@ -335,7 +340,7 @@ async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut, bac
   picker.onchange = () => run(null, () => {
     if (fixtureCartOpen && history.state?.waterCanFixtureCart) {
       fixtureCartOpen = false;
-      backControl.hidden = false;
+      showShoppingBack();
       history.replaceState({ ...history.state, waterCanFixtureCart: false }, "");
     }
     if (picker.value) return showItems(picker.value, choices.get(picker.value));
@@ -361,9 +366,7 @@ async function fixtureCart(target, zone, loadCart, setCartCount) {
   target.replaceChildren();
   const cart = await loadCart();
   const heading = element("h2", "Fixture cart", { tabIndex: -1 });
-  const title = element("div", undefined, { className: "actions" });
-  title.append(createWorkspaceBack({ label: "Back to Water Can", onBack: () => history.back() }), heading);
-  target.append(title);
+  target.append(heading);
   heading.focus();
   if (!cart.groups.length) {
     target.append(element("p", "Your fixture cart is empty."));

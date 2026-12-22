@@ -1,4 +1,5 @@
 import { RequestError } from "./workspace.js";
+import { maxWaterDeliveryQuantity } from "./khata.js";
 
 const primarySupplier = { id: "fixture-water-supply", name: "Southside Water Supply" };
 const secondSupplier = { id: "fixture-blue-spring", name: "Blue Spring Water Depot" };
@@ -327,17 +328,21 @@ export function fixtureAPI(audience, fixtureCase) {
         const orders = state.orders.filter(order => (order.provider_id ?? primarySupplier.id) === providerID);
         const status = route.searchParams.get("status");
         if (method === "GET") return { orders: orders.filter(order => !status || order.status === status ||
-          (status === "open" && openStatuses.includes(order.status))) };
+          (status === "open" && openStatuses.includes(order.status))).map(order => order.delivered_total_minor === undefined ? order : {
+          ...order, total_minor: order.delivered_total_minor, lines: order.lines.map(line => ({
+            ...line, quantity: line.delivered_quantity, line_total_minor: line.delivered_quantity * line.unit_price_minor
+          }))
+        }) };
         const order = orders.find(order => order.id === data.order_id);
         if (!order) throw new RequestError(409);
         if (data.next_status === "fulfilled") {
           if (data.status !== "accepted" || !["accepted", "fulfilled"].includes(order.status)) throw new RequestError(409);
           if (order.lines.some(line => line.unit_price_minor === undefined)) throw new RequestError(409, "Place a new fixture order to capture delivery counts.");
           const counts = new Map(data.delivered_lines?.map(line => [line.line_number, line.quantity]));
-          if (counts.size !== order.lines.length || counts.size !== data.delivered_lines.length ||
+          if (counts.size !== order.lines.length || counts.size !== data.delivered_lines?.length ||
             ![...counts.values()].some(count => count > 0) || order.lines.some(line => {
               const count = counts.get(line.line_number);
-              return !Number.isInteger(count) || count < 0 || count > line.quantity;
+              return !Number.isInteger(count) || count < 0 || count > maxWaterDeliveryQuantity;
             })) throw new RequestError(400);
           if (order.status === "fulfilled") {
             if (order.lines.some(line => line.delivered_quantity !== counts.get(line.line_number))) throw new RequestError(409);

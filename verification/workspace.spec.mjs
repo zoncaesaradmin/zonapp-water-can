@@ -50,6 +50,7 @@ test("orders Water Can variants from the page cart action and fulfills the fixtu
   }
   await viewCart.click();
   await expect(page.getByRole("heading", { name: "Fixture cart" })).toBeFocused();
+  await expect(page.getByRole("banner").getByRole("button", { name: "Back to Water Can" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Back to offerings" })).toHaveCount(0);
   await page.getByRole("button", { name: "Place fixture order" }).click();
   await expect(page.getByRole("button", { name: "Cart", exact: true })).toBeVisible();
@@ -62,8 +63,9 @@ test("orders Water Can variants from the page cart action and fulfills the fixtu
   await page.getByRole("button", { name: "Accept order" }).click();
   await page.getByRole("button", { name: "Complete delivery" }).click();
   const delivery = page.getByRole("dialog", { name: "Confirm delivery" });
-  await delivery.getByRole("spinbutton", { name: "Water refill · 10 L (1 ordered)" }).fill("1");
+  await delivery.getByRole("spinbutton", { name: "Water refill · 10 L (1 ordered)" }).fill("2");
   await delivery.getByRole("spinbutton", { name: "New water can · 20 L (1 ordered)" }).fill("0");
+  await expect(delivery.getByText("Final delivery charge ₹70.00")).toBeVisible();
   await delivery.getByRole("button", { name: "Confirm delivery" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Order status saved: Completed." })).toBeVisible();
   const history = page.getByRole("combobox", { name: "Order status" });
@@ -71,13 +73,13 @@ test("orders Water Can variants from the page cart action and fulfills the fixtu
   await expect(orders.getByRole("article")).toHaveCount(0);
   await history.selectOption("fulfilled");
   await expect(orders.getByRole("listitem")).toHaveText([
-    "Water refill · 10 L · 1 of 1 delivered · ₹35.00 per can",
-    "New water can · 20 L · 0 of 1 delivered · ₹250.00 per can"
+    "Water refill · 10 L · 2 delivered · ₹35.00 per can",
+    "New water can · 20 L · 0 delivered · ₹250.00 per can"
   ]);
   await orders.getByRole("button", { name: "Customer khata" }).click();
   const providerKhata = page.getByRole("dialog", { name: "Customer khata" });
   const statement = dialog => dialog.locator("dl dd").allTextContents();
-  await expect.poll(() => statement(providerKhata)).toEqual(["1", "₹0.00", "₹35.00", "₹0.00", "₹35.00"]);
+  await expect.poll(() => statement(providerKhata)).toEqual(["2", "₹0.00", "₹70.00", "₹0.00", "₹70.00"]);
   const payment = providerKhata.getByRole("spinbutton", { name: "Payment amount (INR)" });
   await payment.press("ArrowUp");
   await expect(payment).toHaveValue("1");
@@ -86,7 +88,7 @@ test("orders Water Can variants from the page cart action and fulfills the fixtu
   await payment.press("ArrowDown");
   await expect(payment).toHaveValue("1");
   const recordPayment = providerKhata.getByRole("button", { name: "Record payment" });
-  await payment.fill("35.01");
+  await payment.fill("70.01");
   await recordPayment.click();
   await expect(providerKhata.getByText("The payment cannot exceed the balance due.")).toBeVisible();
   await payment.fill("10.251");
@@ -95,12 +97,12 @@ test("orders Water Can variants from the page cart action and fulfills the fixtu
   await payment.fill("10.25");
   await providerKhata.getByRole("textbox", { name: "Payment reference (optional)" }).fill("UPI test");
   await recordPayment.click();
-  await expect.poll(() => statement(providerKhata)).toEqual(["1", "₹0.00", "₹35.00", "₹10.25", "₹24.75"]);
+  await expect.poll(() => statement(providerKhata)).toEqual(["2", "₹0.00", "₹70.00", "₹10.25", "₹59.75"]);
 
   await signIn(page, "customer");
   await page.getByRole("button", { name: "My khata" }).click();
   const customerKhata = page.getByRole("dialog", { name: "My khata" });
-  await expect.poll(() => statement(customerKhata)).toEqual(["1", "₹0.00", "₹35.00", "₹10.25", "₹24.75"]);
+  await expect.poll(() => statement(customerKhata)).toEqual(["2", "₹0.00", "₹70.00", "₹10.25", "₹59.75"]);
   await expect(customerKhata.getByRole("button", { name: "Record payment" })).toHaveCount(0);
   await expect(customerKhata.getByRole("button", { name: "Show month" })).toHaveCount(0);
   const month = customerKhata.getByRole("combobox", { name: "Month" });
@@ -172,7 +174,12 @@ test("shows a Zonity rate and signed customer adjustment in the menu and cart", 
     await pricing.getByRole("combobox", { name: "Customer", exact: true }).selectOption({ index: 1 });
     return pricing;
   }
-  const providerDialog = await openCustomerRate(provider);
+  const firstOrder = provider.getByRole("region", { name: "Water Can orders" }).getByRole("article");
+  await expect(firstOrder.getByText("Submitted")).toBeVisible();
+  await expect(firstOrder.getByRole("button", { name: "Acknowledge", exact: true })).toHaveCount(0);
+  await firstOrder.getByRole("button", { name: "Customer adjustment" }).click();
+  const providerDialog = provider.getByRole("dialog", { name: "Customer adjustment" });
+  await expect(providerDialog.getByRole("combobox")).toHaveCount(0);
   await providerDialog.getByRole("spinbutton", { name: "Adjustment per can (INR)" }).fill("5");
   await providerDialog.getByRole("button", { name: "Save rate" }).click();
   await expect(providerDialog).toHaveCount(0);
@@ -180,7 +187,7 @@ test("shows a Zonity rate and signed customer adjustment in the menu and cart", 
     .getByRole("status").filter({ hasText: /\S/ });
   await expect(menuStatus(provider)).toHaveCount(0);
   await expect(provider.getByRole("region", { name: "Water Can orders" }).getByText("₹59.00", { exact: true })).toBeVisible();
-  await expect(provider.getByRole("button", { name: "Customer pricing", exact: true })).toBeFocused();
+  await expect(firstOrder.getByRole("button", { name: "Customer adjustment" })).toBeFocused();
 
   await page.bringToFront();
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
@@ -223,7 +230,7 @@ test("shows a Zonity rate and signed customer adjustment in the menu and cart", 
   await dialog.getByRole("spinbutton").fill("1");
   await dialog.getByRole("button", { name: "Confirm delivery" }).click();
   await page.getByRole("combobox", { name: "Order status" }).selectOption("fulfilled");
-  await expect(orders.getByText("Water refill · 20 L · 1 of 1 delivered · ₹49.00 per can")).toBeVisible();
+  await expect(orders.getByText("Water refill · 20 L · 1 delivered · ₹49.00 per can")).toBeVisible();
 
   await signIn(page, "customer");
   await expect(card.getByText("₹49.00", { exact: true })).toBeVisible();
@@ -375,7 +382,7 @@ test("switches supplier menus, groups cart items, and routes orders to each supp
   await expect(menu.getByRole("status", { name: "Quantity in cart for Water refill · 10 L" })).toHaveText("1");
   await expect(menu.getByRole("heading", { name: "Purified water refill · 12 L" })).toBeHidden();
   await cart.click();
-  await page.getByRole("button", { name: "Back to Water Can" }).click();
+  await page.getByRole("banner").getByRole("button", { name: "Back to Water Can" }).click();
   await expect(supplier).toHaveValue("fixture-water-supply");
   await expect(menu.getByRole("status", { name: "Quantity in cart for Water refill · 10 L" })).toHaveText("1");
   await expect(cart).toBeFocused();

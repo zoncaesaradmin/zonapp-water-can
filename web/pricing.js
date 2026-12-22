@@ -121,6 +121,28 @@ export async function editCustomerPricing(providerID, opener, onSaved) {
   await run(null, load, problem);
 }
 
+export async function editOrderAdjustment(scope, opener, onSaved) {
+  const dialog = workspaceDialog("Customer adjustment", opener);
+  const close = dialog.querySelector(".dialog-header button");
+  const problem = element("p", undefined, { role: "alert" });
+  const retry = element("button", "Retry customer adjustment", { type: "button", className: "secondary", hidden: true });
+  const rate = element("div");
+  dialog.append(problem, retry, rate);
+  dialog.addEventListener("cancel", event => {
+    if (close.disabled) event.preventDefault();
+  });
+  async function load() {
+    retry.hidden = true;
+    await run(null, async () => {
+      const price = await request(url(pricingPath, scope));
+      if (dialog.open) renderRate(rate, price, scope, { setSaving: pending => { close.disabled = pending; }, onSaved });
+    }, problem);
+    retry.hidden = !problem.textContent;
+  }
+  retry.onclick = load;
+  await load();
+}
+
 export async function editZonityPrice(providerID, item, opener) {
   const dialog = workspaceDialog(`Zonity price · ${item.name}${item.variant ? ` · ${item.variant}` : ""}`, opener);
   const searchForm = element("form");

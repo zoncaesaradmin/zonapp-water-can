@@ -1,5 +1,5 @@
 import { action, announce, element, field, link, money, option, request, run, url } from "./workspace.js";
-import { currencyScale, editCustomerPricing, editZonityPrice } from "./pricing.js";
+import { currencyScale, editCustomerPricing, editOrderAdjustment, editZonityPrice } from "./pricing.js";
 import { confirmDelivery, showKhata } from "./khata.js";
 
 const providerContext = "/api/provider/v1/provider/me";
@@ -289,12 +289,21 @@ async function providerOrders(target, query, canFulfill, canManage) {
       const lines = element("ul");
       for (const line of order.lines) lines.append(element("li", line.delivered_quantity == null
         ? `${line.quantity} × ${line.offering_name}`
-        : `${line.offering_name} · ${line.delivered_quantity} of ${line.quantity} delivered · ${money(line.unit_price_minor, order.currency)} per can`));
+        : `${line.offering_name} · ${line.delivered_quantity} delivered · ${money(line.unit_price_minor, order.currency)} per can`));
       card.append(lines);
       const controls = element("div", undefined, { className: "actions" });
       const scope = { provider_id: query.provider_id, order_id: order.id };
       const khata = action("Customer khata", () => showKhata(khata, scope, canManage, order));
       controls.append(khata);
+      if (canManage && Object.hasOwn(transitions, order.status)) {
+        const adjustment = action("Customer adjustment", () => editOrderAdjustment(scope, adjustment, async () => {
+          await load();
+          [...list.querySelectorAll("button[data-adjustment-order]")]
+            .find(button => button.dataset.adjustmentOrder === order.id)?.focus();
+        }));
+        adjustment.dataset.adjustmentOrder = order.id;
+        controls.append(adjustment);
+      }
       for (const [name, next] of (canFulfill ? transitions[order.status] : undefined) ?? []) {
         const save = async delivered_lines => {
           await request(commerce + "/work", "PATCH", {
