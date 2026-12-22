@@ -19,6 +19,7 @@ async function start() {
   content.replaceChildren();
   cartShortcut?.replaceChildren();
   header.setBack(workspace);
+  header.setPrevious();
   header.setContext();
   const auth = provider ? "/api/provider/v1/auth/session" : "/api/app/v1/auth/session";
   const session = await request(auth).catch(error => {
@@ -50,7 +51,7 @@ async function start() {
     configure(fixtureAPI(audience, fixtureCase));
   }
   if (provider) await providerScreen(content, config.offering_slug, header, config.fixture);
-  else await customerScreen(content, config.offering_slug, config.fixture, cartShortcut);
+  else await customerScreen(content, config.offering_slug, config.fixture, cartShortcut, header);
 }
 
 run(null, start);

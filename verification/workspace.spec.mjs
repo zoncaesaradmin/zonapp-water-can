@@ -50,6 +50,7 @@ test("orders Water Can variants from the page cart action and fulfills the fixtu
   }
   await viewCart.click();
   await expect(page.getByRole("heading", { name: "Fixture cart" })).toBeFocused();
+  await expect(page.getByRole("link", { name: "Back to offerings" })).toHaveCount(0);
   await page.getByRole("button", { name: "Place fixture order" }).click();
   await expect(page.getByRole("button", { name: "Cart", exact: true })).toBeVisible();
 
@@ -111,6 +112,32 @@ test("orders Water Can variants from the page cart action and fulfills the fixtu
   const pastMonth = await month.inputValue() === "01" ? "02" : "01";
   await month.selectOption(pastMonth);
   await expect(customerKhata.getByRole("heading", { name: `${pastMonth === "01" ? "January" : "February"} ${pastYear}` })).toBeVisible();
+});
+
+test("Water Can returns to the originating offering and keeps the cart", async ({ page }, testInfo) => {
+  const directory = "/app/offerings?zone_id=fixture-market-court";
+  await page.route("**/app/offerings?zone_id=fixture-market-court", route => route.fulfill({
+    contentType: "text/html",
+    body: `<a href="${customerApp}?zone_id=fixture-market-court">Water Can</a>`
+  }));
+  await signIn(page, "customer");
+  await page.goto(directory);
+  await page.getByRole("link", { name: "Water Can" }).click();
+  await page.getByRole("button", { name: "Add one Water refill · 10 L" }).click();
+  const quantity = page.getByRole("status", { name: "Quantity in cart for Water refill · 10 L" });
+  await expect(quantity).toHaveText("1");
+  const back = page.getByRole("link", { name: "Back to offerings" });
+  await back.focus();
+  for (const viewport of [{ width: 320, height: 760 }, { width: 1440, height: 900 }]) {
+    await page.setViewportSize(viewport);
+    await expect(back).toBeInViewport({ ratio: 1 });
+    await expect(back).toHaveCSS("min-inline-size", "44px");
+    await page.screenshot({ path: testInfo.outputPath(`water-can-back-${viewport.width}.png`) });
+  }
+  await back.press("Enter");
+  await expect(page).toHaveURL(directory);
+  await page.getByRole("link", { name: "Water Can" }).click();
+  await expect(quantity).toHaveText("1");
 });
 
 test("shows a Zonity rate and signed customer adjustment in the menu and cart", async ({ page }) => {

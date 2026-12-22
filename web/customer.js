@@ -1,19 +1,27 @@
 import { action, element, field, link, money, option, request, run, url } from "./workspace.js";
 import { showKhata } from "./khata.js";
-import { createWorkspaceBack } from "./workspace-header/header.js";
+import { createWorkspaceBack, workspaceBackDestination } from "./workspace-header/header.js";
 
 const menusPath = "/api/offering/v1/menus";
 const cartPath = "/api/offering/v1/cart";
 const cartLabel = "Cart";
 const membershipPriority = { resident: 0, non_resident: 1 };
 
-export async function customerScreen(content, offering, fixture, cartShortcut) {
+export async function customerScreen(content, offering, fixture, cartShortcut, header) {
   const { memberships } = await request("/api/app/v1/onboarding/memberships");
+  const back = workspaceBackDestination({
+    "/app": "Back to dashboard",
+    "/app/": "Back to dashboard",
+    "/app/offerings": "Back to offerings",
+    "/app/offerings/": "Back to offerings",
+    [`/app/offerings/${offering}`]: "Back to offering details"
+  }, { href: "/app/offerings", label: "Back to offerings" });
   const khata = action("My khata", () => showKhata(khata));
   const shortcuts = element("div", undefined, { className: "actions" });
   shortcuts.append(khata);
   content.append(shortcuts);
   if (!memberships.length) {
+    header.setPrevious(back);
     content.append(element("p", "Join a Zonity to see which suppliers deliver there."), link("Find a Zonity", "/app/discover"));
     return;
   }
@@ -22,12 +30,17 @@ export async function customerScreen(content, offering, fixture, cartShortcut) {
   );
   const preferred = new URLSearchParams(location.search).get("zone_id");
   const zoneID = memberships.find(member => member.zone_id === preferred)?.zone_id ?? orderedMemberships[0].zone_id;
+  const parent = new URL(back.href, location.origin);
+  if (parent.pathname.startsWith("/app/offerings") && !parent.searchParams.has("zone_id") && memberships.length > 1) {
+    parent.searchParams.set("zone_id", zoneID);
+  }
+  const backControl = header.setPrevious({ ...back, href: parent.href });
   const shelf = element("section", undefined, { ariaLabel: "Available suppliers" });
   content.append(shelf);
-  await showSuppliers(shelf, zoneID, offering, fixture, cartShortcut);
+  await showSuppliers(shelf, zoneID, offering, fixture, cartShortcut, backControl);
 }
 
-async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut) {
+async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut, backControl) {
   const suppliers = element("div");
   const selection = element("section", undefined, { ariaLabel: "Water Can menu" });
   let refreshPrices;
@@ -124,10 +137,12 @@ async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut) {
 
   function updateCheckoutControls() {
     for (const control of checkoutControls) control.ariaDisabled = cartWrites > 0 ? "true" : null;
+    backControl.ariaDisabled = cartWrites > 0 ? "true" : null;
   }
 
   async function renderFixtureCart() {
     fixtureCartOpen = true;
+    backControl.hidden = true;
     const cart = element("div");
     selection.replaceChildren(cart);
     restoreCart = loadCart;
@@ -272,6 +287,7 @@ async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut) {
       void run(null, renderFixtureCart);
     } else if (fixtureCartOpen) {
       fixtureCartOpen = false;
+      backControl.hidden = false;
       void run(null, async () => {
         if (selectedSupplier) await showItems(selectedSupplier.id, selectedSupplier.name);
         else {
@@ -319,6 +335,7 @@ async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut) {
   picker.onchange = () => run(null, () => {
     if (fixtureCartOpen && history.state?.waterCanFixtureCart) {
       fixtureCartOpen = false;
+      backControl.hidden = false;
       history.replaceState({ ...history.state, waterCanFixtureCart: false }, "");
     }
     if (picker.value) return showItems(picker.value, choices.get(picker.value));
