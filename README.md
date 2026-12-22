@@ -16,7 +16,7 @@ The provider administrator sets the supplier default when editing a variant
 in **Menus**. Expand the item and use **Zonity price** on the variant to set a
 price for a Zonity the supplier serves. Open **Customer pricing** in the
 Water Can menu to set or clear a surcharge or discount per can in the order
-currency. Select a recent customer or look up an earlier order by its number.
+currency. Select a recent customer from the dropdown.
 The adjustment applies to new and open orders across the supplier's Zonities.
 Both the provider's Work page and the customer's Activity page show the updated
 amount. Completed, declined, and cancelled orders keep their recorded amounts.

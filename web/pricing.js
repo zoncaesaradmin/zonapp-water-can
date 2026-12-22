@@ -46,7 +46,7 @@ function renderRate(target, price, key, customer) {
     customer?.setSaving(true);
     try {
       await request(pricingPath, "PUT", { ...key, amount_minor: amount });
-      if (customer) customer.onSaved(amount);
+      if (customer) void customer.onSaved();
       else announce(amount == null ? "Standard pricing restored." : "Rate saved for future orders.");
       dialog.close();
     } finally {
@@ -71,42 +71,37 @@ function renderRate(target, price, key, customer) {
 
 export async function editCustomerPricing(providerID, opener, onSaved) {
   const dialog = workspaceDialog("Customer pricing", opener);
-  const form = element("form");
-  const reference = field(form, "Find by order number", "input", { type: "search", maxLength: 38 });
-  const search = element("button", "Search", { type: "submit" });
-  form.append(search);
-  const selection = element("div");
-  const picker = field(selection, "Customer", "select");
+  const picker = field(dialog, "Customer", "select", { disabled: true });
+  option(picker, "", "Choose a customer");
   const problem = element("p", undefined, { role: "alert" });
   const notice = element("p", undefined, { role: "status" });
+  const retry = element("button", "Retry customers", { type: "button", className: "secondary", hidden: true });
   const rate = element("div");
   const close = dialog.querySelector(".dialog-header button");
   dialog.addEventListener("cancel", event => {
     if (close.disabled) event.preventDefault();
   });
-  dialog.append(form, selection, notice, problem, rate);
+  dialog.append(notice, problem, retry, rate);
   let customers = [];
   let sequence = 0;
   async function load() {
-    ++sequence;
-    picker.replaceChildren();
-    picker.disabled = true;
-    rate.replaceChildren();
-    notice.textContent = "";
-    const list = await request(url(customersPath, { provider_id: providerID, order_ref: reference.value.trim() }));
-    customers = list.customers;
-    option(picker, "", "Choose a customer");
+    notice.textContent = "Loading customers…";
+    try {
+      const list = await request(url(customersPath, { provider_id: providerID }));
+      customers = list.customers;
+    } catch (error) {
+      notice.textContent = "";
+      retry.hidden = false;
+      throw error;
+    }
     for (const customer of customers) {
       option(picker, customer.order_id, `Order ${customer.order_reference.slice(0, 8).toUpperCase()} · ${customer.currency}`);
     }
     picker.disabled = !customers.length;
-    if (!customers.length) notice.textContent = reference.value.trim()
-      ? "No Water Can customer matched that order number." : "Customers appear here after their first Water Can order.";
+    retry.hidden = true;
+    notice.textContent = customers.length ? "" : "Customers appear here after their first Water Can order.";
   }
-  form.onsubmit = event => {
-    event.preventDefault();
-    return run(search, load, problem);
-  };
+  retry.onclick = () => run(retry, load, problem);
   picker.onchange = () => run(null, async () => {
     const requestID = ++sequence;
     rate.replaceChildren();
@@ -114,22 +109,16 @@ export async function editCustomerPricing(providerID, opener, onSaved) {
     if (!selected) return;
     const key = { provider_id: providerID, order_id: selected.order_id };
     const price = await request(url(pricingPath, key));
-    if (requestID !== sequence) return;
+    if (!dialog.open || requestID !== sequence) return;
     renderRate(rate, price, key, {
       setSaving(pending) {
-        reference.disabled = search.disabled = picker.disabled = close.disabled = pending;
+        picker.disabled = close.disabled = pending;
       },
-      onSaved(amount) {
-        const orderReference = selected.order_reference.slice(0, 8).toUpperCase();
-        const change = amount === null ? "Standard pricing restored"
-          : `${money(Math.abs(amount), price.currency)} ${amount < 0 ? "discount" : "surcharge"} per can saved`;
-        onSaved(`Order ${orderReference} · ${change} for open and future orders.`);
-      }
+      onSaved
     });
     if (selected.fulfillment_details) rate.prepend(element("p", selected.fulfillment_details));
   }, problem);
-  await run(search, load, problem);
-  reference.focus();
+  await run(null, load, problem);
 }
 
 export async function editZonityPrice(providerID, item, opener) {

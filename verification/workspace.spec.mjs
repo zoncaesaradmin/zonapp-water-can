@@ -138,13 +138,10 @@ test("shows a Zonity rate and signed customer adjustment in the menu and cart", 
   await expect(page.getByRole("button", { name: "Cart (1)", exact: true })).toBeVisible();
   const provider = await page.context().newPage();
   await signIn(provider, "provider");
-  async function openCustomerRate(screen, reference) {
+  async function openCustomerRate(screen) {
     await screen.getByRole("button", { name: "Customer pricing", exact: true }).click();
     const pricing = screen.getByRole("dialog", { name: "Customer pricing" });
-    if (reference) {
-      await pricing.getByRole("searchbox", { name: "Find by order number" }).fill(reference);
-      await pricing.getByRole("button", { name: "Search" }).click();
-    }
+    await expect(pricing.getByRole("searchbox")).toHaveCount(0);
     await pricing.getByRole("combobox", { name: "Customer", exact: true }).selectOption({ index: 1 });
     return pricing;
   }
@@ -152,8 +149,9 @@ test("shows a Zonity rate and signed customer adjustment in the menu and cart", 
   await providerDialog.getByRole("spinbutton", { name: "Adjustment per can (INR)" }).fill("5");
   await providerDialog.getByRole("button", { name: "Save rate" }).click();
   await expect(providerDialog).toHaveCount(0);
-  const pricingConfirmation = screen => screen.getByRole("region", { name: "Water Can menu management" }).getByRole("status");
-  await expect(pricingConfirmation(provider)).toHaveText(/Order .* · ₹5\.00 surcharge per can saved for open and future orders\./);
+  const menuStatus = screen => screen.getByRole("region", { name: "Water Can menu management" })
+    .getByRole("status").filter({ hasText: /\S/ });
+  await expect(menuStatus(provider)).toHaveCount(0);
   await expect(provider.getByRole("region", { name: "Water Can orders" }).getByText("₹59.00", { exact: true })).toBeVisible();
   await expect(provider.getByRole("button", { name: "Customer pricing", exact: true })).toBeFocused();
 
@@ -173,7 +171,6 @@ test("shows a Zonity rate and signed customer adjustment in the menu and cart", 
 
   await signIn(page, "provider");
   const orders = page.getByRole("region", { name: "Water Can orders" });
-  const originalReference = await orders.getByRole("article").last().getByRole("heading").textContent();
   const adjustedReference = await orders.getByRole("article").first().getByRole("heading").textContent();
   const adjustedOrder = orders.getByRole("article").filter({ has: page.getByRole("heading", { name: adjustedReference, exact: true }) });
   await expect(orders.getByText("₹59.00", { exact: true })).toHaveCount(2);
@@ -188,10 +185,10 @@ test("shows a Zonity rate and signed customer adjustment in the menu and cart", 
   await amount.fill("-5");
   await dialog.getByRole("button", { name: "Save rate" }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(pricingConfirmation(page)).toHaveText(/Order .* · ₹5\.00 discount per can saved for open and future orders\./);
+  await expect(menuStatus(page)).toHaveCount(0);
   await expect(orders.getByText("₹49.00", { exact: true })).toHaveCount(2);
 
-  await openCustomerRate(page, originalReference);
+  await openCustomerRate(page);
   await expect(amount).toHaveValue("-5");
   await dialog.getByRole("button", { name: "Close" }).click();
   await adjustedOrder.getByRole("button", { name: "Accept order" }).click();
@@ -208,10 +205,10 @@ test("shows a Zonity rate and signed customer adjustment in the menu and cart", 
   await expect(dialog.locator("dl dd").last()).toHaveText("₹49.00");
 
   await signIn(page, "provider");
-  await openCustomerRate(page, originalReference);
+  await openCustomerRate(page);
   await dialog.getByRole("button", { name: "Remove adjustment" }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(pricingConfirmation(page)).toHaveText(/Order .* · Standard pricing restored for open and future orders\./);
+  await expect(menuStatus(page)).toHaveCount(0);
   await expect(orders.getByText("₹54.00", { exact: true })).toBeVisible();
   await page.getByRole("combobox", { name: "Order status" }).selectOption("fulfilled");
   await expect(orders.getByText("Delivery charge ₹49.00")).toBeVisible();

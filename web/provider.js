@@ -95,16 +95,12 @@ function showMenuAccess(panel) {
 async function providerMenu(target, query, refreshOrders) {
   const header = element("h2", "Menu");
   const shortcuts = element("div", undefined, { className: "actions" });
-  const pricingStatus = element("p", undefined, { role: "status", className: "pricing-feedback" });
   const editor = element("div");
   const list = element("div");
   let items = [];
-  target.append(header, shortcuts, pricingStatus, editor, list);
+  target.append(header, shortcuts, editor, list);
   const add = action("Add item", async () => editItem());
-  const rates = action("Customer pricing", () => editCustomerPricing(query.provider_id, rates, message => {
-    pricingStatus.textContent = message;
-    void refreshOrders();
-  }));
+  const rates = action("Customer pricing", () => editCustomerPricing(query.provider_id, rates, refreshOrders));
   shortcuts.append(add, rates);
 
   async function load() {
