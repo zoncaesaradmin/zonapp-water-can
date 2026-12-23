@@ -7,12 +7,21 @@ const cartPath = "/api/offering/v1/cart";
 const cartLabel = "Cart";
 const membershipPriority = { resident: 0, non_resident: 1 };
 
-const localDate = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
-const localTime = new Intl.DateTimeFormat(undefined, { timeStyle: "short", timeZone: "Asia/Kolkata" });
+function deliveryTimeZone() {
+  try {
+    const preferred = localStorage.getItem("zonited.member.time-zone");
+    return preferred ? new Intl.DateTimeFormat(undefined, { timeZone: preferred }).resolvedOptions().timeZone : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
-function deliveryLabel(window) {
+function deliveryLabel(window, localDate, localTime) {
   const start = new Date(window.start);
-  return `${localDate.format(start)}, ${localTime.format(start)} – ${localTime.format(new Date(window.end))}`;
+  const end = new Date(window.end);
+  const startDay = localDate.format(start);
+  const endDay = localDate.format(end);
+  return `${startDay}, ${localTime.format(start)} – ${startDay === endDay ? "" : `${endDay}, `}${localTime.format(end)}`;
 }
 
 function showDelivery(target, delivery) {
@@ -24,11 +33,17 @@ function showDelivery(target, delivery) {
     target.append(element("p", delivery.state === "paused" ? "This supplier has paused new Water Can orders." : "No delivery window is available yet."));
     return;
   }
-  target.append(element("h3", "Next delivery"), element("p", deliveryLabel(next)),
-    element("p", `Order by ${localTime.format(new Date(Date.parse(next.start) - 3600_000))} · IST`));
+  const timeZone = deliveryTimeZone();
+  const localDate = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short", timeZone });
+  const localTime = new Intl.DateTimeFormat(undefined, { timeStyle: "short", timeZone });
+  const start = new Date(next.start);
+  const cutoff = new Date(start.getTime() - 3600_000);
+  const cutoffDay = localDate.format(cutoff);
+  const orderBy = cutoffDay === localDate.format(start) ? localTime.format(cutoff) : `${cutoffDay}, ${localTime.format(cutoff)}`;
+  target.append(element("h3", "Next delivery"), element("p", deliveryLabel(next, localDate, localTime)), element("p", `Order by ${orderBy}`));
   if (later.length) {
     const list = element("ul", undefined, { ariaLabel: "Following deliveries" });
-    for (const window of later) list.append(element("li", deliveryLabel(window)));
+    for (const window of later) list.append(element("li", deliveryLabel(window, localDate, localTime)));
     target.append(list);
   }
 }

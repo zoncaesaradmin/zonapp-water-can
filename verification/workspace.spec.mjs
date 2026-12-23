@@ -563,16 +563,24 @@ test("confirms item deletion in the provider menu", async ({ page }) => {
   await expect(menu.getByRole("heading", { name: "Water refill", exact: true })).toHaveCount(0);
 });
 
-test("Water Can shows the supplier's next and following delivery windows for the selected Zonity", async ({ page }, testInfo) => {
-  test.skip(!testInfo.config.metadata.fixtureCases, "Requires a kit with fixture cases.");
-  await signIn(page, "customer");
-  await page.getByLabel("Fixture case").selectOption("scheduled");
-  await page.getByRole("button", { name: "Apply case" }).click();
-  await expect(page.getByRole("heading", { name: "Southside Water Supply" })).toBeVisible();
-  const delivery = page.getByRole("region", { name: "Delivery windows" });
-  await expect(delivery.getByRole("heading", { name: "Next delivery" })).toBeVisible();
-  await expect(delivery.getByText(/Order by.*IST/)).toBeVisible();
-  await expect(delivery.getByRole("list", { name: "Following deliveries" }).getByRole("listitem")).toHaveCount(1);
-  await page.goto(`${customerApp}?zone_id=fixture-market-court`);
-  await expect(delivery).toHaveCount(0);
+test.describe("Water Can delivery times on the customer device", () => {
+  test.use({ timezoneId: "UTC", locale: "en-GB" });
+
+  test("Water Can shows the supplier's next and following delivery windows for the selected Zonity", async ({ page }, testInfo) => {
+    test.skip(!testInfo.config.metadata.fixtureCases, "Requires a kit with fixture cases.");
+    await signIn(page, "customer");
+    await page.getByLabel("Fixture case").selectOption("scheduled");
+    await page.getByRole("button", { name: "Apply case" }).click();
+    await expect(page.getByRole("heading", { name: "Southside Water Supply" })).toBeVisible();
+    const delivery = page.getByRole("region", { name: "Delivery windows" });
+    await expect(delivery.getByRole("heading", { name: "Next delivery" })).toBeVisible();
+    await expect(delivery.getByText("Order by 10:30", { exact: true })).toBeVisible();
+    await expect(delivery).not.toContainText("IST");
+    await expect(delivery.getByRole("list", { name: "Following deliveries" }).getByRole("listitem")).toHaveCount(1);
+    await page.evaluate(() => localStorage.setItem("zonited.member.time-zone", "Asia/Kolkata"));
+    await page.reload();
+    await expect(delivery.getByText("Order by 16:00", { exact: true })).toBeVisible();
+    await page.goto(`${customerApp}?zone_id=fixture-market-court`);
+    await expect(delivery).toHaveCount(0);
+  });
 });
