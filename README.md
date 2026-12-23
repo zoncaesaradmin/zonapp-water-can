@@ -10,6 +10,14 @@ same-origin session. The platform owns provider roles, geographic eligibility,
 menus, cart drafts, purchases, and order status. The app workload serves the
 screens and their scoped workspace endpoint.
 
+## Delivery windows
+
+When a supplier configures Water Can delivery windows for the selected Zonity,
+the supplier menu shows the next window, its ordering cutoff and following
+windows. The platform cart confirms the exact window and Activity shows it on
+the order. Providers manage the schedule from **Zonities we serve** or from
+**Work → Delivery schedule** on the appliance.
+
 ## Water Can pricing
 
 The provider administrator sets the supplier default when editing a variant
@@ -81,7 +89,7 @@ To use the same browser storage on each run, set `ZONAPP_PREVIEW_PORT` to a
 fixed port. Press Ctrl+C to stop the app and gateway.
 
 Use **Fixture case** and **Apply case** on either screen to switch among
-**Ready to order**, **Two suppliers**, **No Zonity**, **No delivery coverage**, and
+**Ready to order**, **Scheduled deliveries**, **Two suppliers**, **No Zonity**, **No delivery coverage**, and
 **Provider hasn’t enabled Water Can**. Returning to **Ready to order** restores
 the normal demo view with your existing cart, menu, and orders.
 

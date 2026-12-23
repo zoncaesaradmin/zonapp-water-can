@@ -167,9 +167,19 @@ export function fixtureAPI(audience, fixtureCase) {
       switch (route.pathname) {
       case "/api/offering/v1/menus": {
         const selected = route.searchParams.get("provider_id");
+        const day = new Date().toISOString().slice(0, 10);
+        const water_delivery = {
+          state: "available",
+          windows: [
+            { start: day + "T11:30:00Z", end: day + "T13:30:00Z" },
+            { start: day + "T14:30:00Z", end: day + "T15:30:00Z" }
+          ]
+        };
         return {
           menus: servingSuppliers.filter(supplier => !selected || supplier.id === selected)
-            .map(supplier => ({ provider_id: supplier.id, provider_name: supplier.name, offering_slug: offering, name: "Water Can" })),
+            .map(supplier => ({ provider_id: supplier.id, provider_name: supplier.name, offering_slug: offering, name: "Water Can",
+              ...(fixtureCase === "scheduled" && zoneID === residentZone && { water_delivery })
+            })),
           items: availableItems.filter(item => item.published && (!selected || item.provider_id === selected))
         };
       }

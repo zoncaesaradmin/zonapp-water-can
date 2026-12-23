@@ -7,6 +7,32 @@ const cartPath = "/api/offering/v1/cart";
 const cartLabel = "Cart";
 const membershipPriority = { resident: 0, non_resident: 1 };
 
+const localDate = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+const localTime = new Intl.DateTimeFormat(undefined, { timeStyle: "short", timeZone: "Asia/Kolkata" });
+
+function deliveryLabel(window) {
+  const start = new Date(window.start);
+  return `${localDate.format(start)}, ${localTime.format(start)} – ${localTime.format(new Date(window.end))}`;
+}
+
+function showDelivery(target, delivery) {
+  target.hidden = !delivery;
+  target.replaceChildren();
+  if (!delivery) return;
+  const [next, ...later] = delivery.windows;
+  if (!next) {
+    target.append(element("p", delivery.state === "paused" ? "This supplier has paused new Water Can orders." : "No delivery window is available yet."));
+    return;
+  }
+  target.append(element("h3", "Next delivery"), element("p", deliveryLabel(next)),
+    element("p", `Order by ${localTime.format(new Date(Date.parse(next.start) - 3600_000))} · IST`));
+  if (later.length) {
+    const list = element("ul", undefined, { ariaLabel: "Following deliveries" });
+    for (const window of later) list.append(element("li", deliveryLabel(window)));
+    target.append(list);
+  }
+}
+
 export async function customerScreen(content, offering, fixture, cartShortcut, header) {
   const { memberships } = await request("/api/app/v1/onboarding/memberships");
   const back = workspaceBackDestination({
@@ -177,7 +203,9 @@ async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut, hea
       return;
     }
     const heading = element("h2", name);
-    menu.append(heading);
+    const delivery = element("section", undefined, { className: "panel", ariaLabel: "Delivery windows" });
+    delivery.hidden = true;
+    menu.append(heading, delivery);
     const items = element("div");
     const controls = element("div", undefined, { className: "actions" });
     menu.append(items, controls);
@@ -218,6 +246,7 @@ async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut, hea
 
     async function pageItems(cursor = "") {
       const page = await queryMenus({ provider_id: id, item_cursor: cursor });
+      if (!cursor) showDelivery(delivery, page.menus.find(supplier => supplier.provider_id === id)?.water_delivery);
       if (!cursor && !page.items.length) items.append(element("p", "This supplier has no published Water Can items."));
       for (const item of page.items) {
         if (cards.has(item.id)) continue;
@@ -272,6 +301,8 @@ async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut, hea
       refreshing = true;
       try {
         const pages = await Promise.all([...loadedPages].map(item_cursor => queryMenus({ provider_id: id, item_cursor })));
+        const [firstPage] = pages;
+        if (firstPage) showDelivery(delivery, firstPage.menus.find(supplier => supplier.provider_id === id)?.water_delivery);
         for (const page of pages) {
           for (const item of page.items) if (cards.has(item.id)) updatePrice(item);
         }

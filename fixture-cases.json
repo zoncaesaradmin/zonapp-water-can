@@ -1,5 +1,6 @@
 [
   { "id": "ready", "label": "Ready to order" },
+  { "id": "scheduled", "label": "Scheduled deliveries" },
   { "id": "two-suppliers", "label": "Two suppliers" },
   { "id": "no-zonity", "label": "No Zonity" },
   { "id": "no-coverage", "label": "No delivery coverage" },
