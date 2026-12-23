@@ -122,7 +122,7 @@ On a clean application appliance with Water Can selected:
    Zonity in **Zonities we serve**.
 2. Open **Menus** in the provider workspace. Set up and publish a Water Can
    variant.
-3. Sign in as an active member of that Zonity. Open Water Can from **Offerings**
+3. Sign in as an active member of that Zonity. Open Water Can from **Explore**
    or **Mini apps**, add an item, and choose **View cart**. Review and place the
    order in the platform cart.
 4. Accept and complete the order in **Work**. Enter the quantities

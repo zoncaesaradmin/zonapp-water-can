@@ -12,10 +12,10 @@ export async function customerScreen(content, offering, fixture, cartShortcut, h
   const back = workspaceBackDestination({
     "/app": "Back to dashboard",
     "/app/": "Back to dashboard",
-    "/app/offerings": "Back to offerings",
-    "/app/offerings/": "Back to offerings",
-    [`/app/offerings/${offering}`]: "Back to offering details"
-  }, { href: "/app/offerings", label: "Back to offerings" });
+    "/app/offerings": "Back to Explore",
+    "/app/offerings/": "Back to Explore",
+    [`/app/offerings/${offering}`]: "Back to details"
+  }, { href: "/app/offerings", label: "Back to Explore" });
   const khata = action("My khata", () => showKhata(khata));
   const shortcuts = element("div", undefined, { className: "actions" });
   shortcuts.append(khata);

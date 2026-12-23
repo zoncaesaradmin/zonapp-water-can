@@ -51,9 +51,19 @@ export function url(path, params) {
   return query.size ? `${path}?${query}` : path;
 }
 
+const catalogErrorCopy = new Map([
+  ["offering menu is unavailable", "This menu is unavailable."],
+  ["offering unavailable", "Water Can is unavailable right now."],
+  ["offering access forbidden", "You don’t have access to Water Can."],
+  ["offering catalog entry is disabled", "Water Can is disabled in the catalog."],
+  ["offering not found", "Water Can could not be found."],
+  ["provider offering not found", "Water Can is unavailable for this provider."]
+]);
+
 export class RequestError extends Error {
   constructor(status, detail) {
-    super(detail || (status === 401 ? "Your session has expired. Open the workspace to sign in." : `Request failed (HTTP ${status}).`));
+    const copy = typeof detail === "string" ? catalogErrorCopy.get(detail.trim().toLowerCase()) ?? detail : "";
+    super(copy || (status === 401 ? "Your session has expired. Open the workspace to sign in." : `Request failed (HTTP ${status}).`));
     this.status = status;
   }
 }

@@ -51,7 +51,7 @@ test("orders Water Can variants from the page cart action and fulfills the fixtu
   await viewCart.click();
   await expect(page.getByRole("heading", { name: "Fixture cart" })).toBeFocused();
   await expect(page.getByRole("banner").getByRole("button", { name: "Back to Water Can" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Back to offerings" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Back to Explore" })).toHaveCount(0);
   await page.getByRole("button", { name: "Place fixture order" }).click();
   await expect(page.getByRole("button", { name: "Cart", exact: true })).toBeVisible();
 
@@ -128,7 +128,7 @@ test("Water Can returns to the originating offering and keeps the cart", async (
   await page.getByRole("button", { name: "Add one Water refill · 10 L" }).click();
   const quantity = page.getByRole("status", { name: "Quantity in cart for Water refill · 10 L" });
   await expect(quantity).toHaveText("1");
-  const back = page.getByRole("link", { name: "Back to offerings" });
+  const back = page.getByRole("link", { name: "Back to Explore" });
   await back.focus();
   for (const viewport of [{ width: 320, height: 760 }, { width: 1440, height: 900 }]) {
     await page.setViewportSize(viewport);
