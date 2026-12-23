@@ -618,18 +618,30 @@ test.describe("Water Can delivery times on the customer device", () => {
 
   test("Water Can shows the supplier's next and following delivery windows for the selected Zonity", async ({ page }, testInfo) => {
     test.skip(!testInfo.config.metadata.fixtureCases, "Requires a kit with fixture cases.");
+    await page.setViewportSize({ width: 320, height: 800 });
     await signIn(page, "customer");
     await page.getByLabel("Fixture case").selectOption("scheduled");
     await page.getByRole("button", { name: "Apply case" }).click();
     await expect(page.getByRole("heading", { name: "Southside Water Supply" })).toBeVisible();
-    const delivery = page.getByRole("region", { name: "Delivery windows" });
-    await expect(delivery.getByRole("heading", { name: "Next delivery" })).toBeVisible();
-    await expect(delivery.getByText("Order by 10:30", { exact: true })).toBeVisible();
+    const delivery = page.getByRole("region", { name: "Delivery slots" });
+    const slots = delivery.getByRole("listitem");
+    await expect(delivery.getByRole("heading", { name: "Delivery slots" })).toBeVisible();
+    await expect(slots).toHaveCount(3);
+    await expect(slots.first()).toContainText("Next delivery");
+    await expect(slots.first()).toHaveClass(/delivery-slot--next/);
+    await expect(slots.first().getByText("Order by 10:30", { exact: true })).toBeVisible();
+    await expect(slots.last()).toContainText(/23:30\s*–\s*.+, 00:30/);
+    await expect(delivery.locator("a, button, [tabindex]")).toHaveCount(0);
     await expect(delivery).not.toContainText("IST");
-    await expect(delivery.getByRole("list", { name: "Following deliveries" }).getByRole("listitem")).toHaveCount(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    await delivery.screenshot({ path: testInfo.outputPath("delivery-slots-320.png") });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.evaluate(() => localStorage.setItem("zonited.member.time-zone", "Asia/Kolkata"));
     await page.reload();
     await expect(delivery.getByText("Order by 16:00", { exact: true })).toBeVisible();
+    await expect(slots.last()).toContainText(/05:00\s*–\s*06:00/);
+    await delivery.screenshot({ path: testInfo.outputPath("delivery-slots-1440.png") });
     await page.goto(`${customerApp}?zone_id=fixture-market-court`);
     await expect(delivery).toHaveCount(0);
   });

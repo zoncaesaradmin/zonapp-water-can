@@ -47,6 +47,65 @@ button:not(:disabled) { cursor: pointer; }
 button:disabled { opacity: .62; }
 :focus-visible { outline: 2px solid #425b47; outline-offset: 3px; }
 .actions { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem .85rem; margin-block: .7rem; }
+.delivery-slots-heading,
+.delivery-slot-cutoff {
+  display: flex;
+  align-items: baseline;
+  gap: .45rem;
+}
+.delivery-slots-heading svg,
+.delivery-slot-cutoff svg {
+  flex: none;
+  inline-size: 1em;
+  block-size: 1em;
+  align-self: center;
+  color: var(--workspace-focus);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.delivery-slots {
+  display: grid;
+  gap: .5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.delivery-slot {
+  display: grid;
+  grid-template-columns: minmax(3rem, auto) minmax(0, 1fr);
+  align-items: center;
+  gap: .65rem;
+  padding: .4rem .5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--workspace-radius);
+  background: var(--workspace-surface);
+}
+.delivery-slot--next {
+  background: var(--workspace-secondary);
+  border-color: color-mix(in srgb, var(--workspace-focus) 28%, var(--workspace-secondary));
+}
+.delivery-slot-date {
+  display: grid;
+  padding: .25rem .4rem;
+  border-radius: .45rem;
+  background: var(--workspace-bg);
+  text-align: center;
+}
+.delivery-slot-calendar {
+  display: grid;
+  gap: .1rem;
+  font-size: .75rem;
+  font-weight: 600;
+  line-height: 1.1;
+}
+.delivery-slot-calendar strong { font-size: 1.25rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.delivery-slot-details { display: grid; gap: .15rem; }
+.delivery-slot-hours { font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.3; }
+.delivery-slot-next,
+.delivery-slot-cutoff { color: var(--workspace-focus); font-size: .8125rem; font-weight: 650; }
 .quantity-stepper { display: inline-flex; align-items: center; border: 1px solid var(--accent); border-radius: .5rem; color: var(--accent); }
 .quantity-stepper button { width: 44px; justify-content: center; border: 0; padding: 0; background: white; color: inherit; font-size: 1.25rem; }
 .quantity-stepper button[aria-disabled="true"] { cursor: default; opacity: .62; }

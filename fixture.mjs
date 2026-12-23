@@ -167,12 +167,17 @@ export function fixtureAPI(audience, fixtureCase) {
       switch (route.pathname) {
       case "/api/offering/v1/menus": {
         const selected = route.searchParams.get("provider_id");
-        const day = new Date().toISOString().slice(0, 10);
+        const now = Date.now();
+        const day = new Date(now).toISOString().slice(0, 10);
+        const tomorrow = new Date(now + 86_400_000).toISOString().slice(0, 10);
+        const nextDay = new Date(now + 2 * 86_400_000).toISOString().slice(0, 10);
+        const followingDay = new Date(now + 3 * 86_400_000).toISOString().slice(0, 10);
         const water_delivery = {
           state: "available",
           windows: [
             { start: day + "T11:30:00Z", end: day + "T13:30:00Z" },
-            { start: day + "T14:30:00Z", end: day + "T15:30:00Z" }
+            { start: tomorrow + "T14:30:00Z", end: tomorrow + "T15:30:00Z" },
+            { start: nextDay + "T23:30:00Z", end: followingDay + "T00:30:00Z" }
           ]
         };
         return {

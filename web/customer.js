@@ -16,36 +16,51 @@ function deliveryTimeZone() {
   }
 }
 
-function deliveryLabel(window, localDate, localTime) {
-  const start = new Date(window.start);
-  const end = new Date(window.end);
-  const startDay = localDate.format(start);
-  const endDay = localDate.format(end);
-  return `${startDay}, ${localTime.format(start)} – ${startDay === endDay ? "" : `${endDay}, `}${localTime.format(end)}`;
-}
-
 function showDelivery(target, delivery) {
   target.hidden = !delivery;
   target.replaceChildren();
   if (!delivery) return;
-  const [next, ...later] = delivery.windows;
-  if (!next) {
+  if (!delivery.windows.length) {
     target.append(element("p", delivery.state === "paused" ? "This supplier has paused new Water Can orders." : "No delivery window is available yet."));
     return;
   }
   const timeZone = deliveryTimeZone();
   const localDate = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short", timeZone });
   const localTime = new Intl.DateTimeFormat(undefined, { timeStyle: "short", timeZone });
-  const start = new Date(next.start);
-  const cutoff = new Date(start.getTime() - 3600_000);
-  const cutoffDay = localDate.format(cutoff);
-  const orderBy = cutoffDay === localDate.format(start) ? localTime.format(cutoff) : `${cutoffDay}, ${localTime.format(cutoff)}`;
-  target.append(element("h3", "Next delivery"), element("p", deliveryLabel(next, localDate, localTime)), element("p", `Order by ${orderBy}`));
-  if (later.length) {
-    const list = element("ul", undefined, { ariaLabel: "Following deliveries" });
-    for (const window of later) list.append(element("li", deliveryLabel(window, localDate, localTime)));
-    target.append(list);
+  const heading = element("h3", undefined, { className: "delivery-slots-heading" });
+  heading.append(document.querySelector("#delivery-slots-icon").content.cloneNode(true), "Delivery slots");
+  const list = element("ol", undefined, { className: "delivery-slots", role: "list" });
+  for (const [index, window] of delivery.windows.slice(0, 3).entries()) {
+    const start = new Date(window.start);
+    const end = new Date(window.end);
+    const startDay = localDate.format(start);
+    const endDay = localDate.format(end);
+    const date = element("time", undefined, { className: "delivery-slot-date", dateTime: window.start });
+    date.append(element("span", startDay, { className: "sr-only" }));
+    const calendar = element("span", undefined, { className: "delivery-slot-calendar", ariaHidden: "true" });
+    const parts = Object.fromEntries(localDate.formatToParts(start).map(part => [part.type, part.value]));
+    calendar.append(element("span", parts.weekday), element("strong", parts.day), element("span", parts.month));
+    date.append(calendar);
+
+    const slot = element("li", undefined, { className: index === 0 ? "delivery-slot delivery-slot--next" : "delivery-slot" });
+    const details = element("div", undefined, { className: "delivery-slot-details" });
+    if (index === 0) details.append(element("span", "Next delivery", { className: "delivery-slot-next" }));
+    const hours = startDay === endDay
+      ? localTime.formatRange(start, end)
+      : `${localTime.format(start)} – ${endDay}, ${localTime.format(end)}`;
+    details.append(element("strong", hours, { className: "delivery-slot-hours" }));
+    if (index === 0) {
+      const cutoff = new Date(start.getTime() - 3600_000);
+      const cutoffDay = localDate.format(cutoff);
+      const orderBy = cutoffDay === startDay ? localTime.format(cutoff) : `${cutoffDay}, ${localTime.format(cutoff)}`;
+      const deadline = element("span", undefined, { className: "delivery-slot-cutoff" });
+      deadline.append(document.querySelector("#delivery-cutoff-icon").content.cloneNode(true), `Order by ${orderBy}`);
+      details.append(deadline);
+    }
+    slot.append(date, details);
+    list.append(slot);
   }
+  target.append(heading, list);
 }
 
 export async function customerScreen(content, offering, fixture, cartShortcut, header) {
@@ -218,7 +233,7 @@ async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut, hea
       return;
     }
     const heading = element("h2", name);
-    const delivery = element("section", undefined, { className: "panel", ariaLabel: "Delivery windows" });
+    const delivery = element("section", undefined, { className: "panel", ariaLabel: "Delivery slots" });
     delivery.hidden = true;
     menu.append(heading, delivery);
     const items = element("div");
