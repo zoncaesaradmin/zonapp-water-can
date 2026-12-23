@@ -145,50 +145,59 @@ export async function editOrderAdjustment(scope, opener, onSaved) {
 
 export async function editZonityPrice(providerID, item, opener) {
   const dialog = workspaceDialog(`Zonity price · ${item.name}${item.variant ? ` · ${item.variant}` : ""}`, opener);
-  const searchForm = element("form");
-  const search = field(searchForm, "Find a Zonity", "input", { type: "search", maxLength: 120 });
-  const submit = element("button", "Search", { type: "submit" });
-  searchForm.append(submit);
-  const selection = element("div");
-  const picker = field(selection, "Zonity", "select");
-  const notice = element("p", "Choose a Zonity served by this variant.");
+  const picker = element("div", undefined, { className: "zonity-picker" });
+  const choices = element("div", undefined, { className: "zonity-choice-list", ariaLabel: "Nearby Zonities", role: "group" });
   const status = element("p", undefined, { role: "status" });
   const problem = element("p", undefined, { role: "alert" });
+  const more = element("button", "More Zonities", { type: "button", className: "secondary", hidden: true });
+  const back = element("button", "Back to Zonities", { type: "button", className: "secondary", hidden: true });
   const rate = element("div");
-  dialog.append(notice, searchForm, selection, status, problem, rate);
-  let sequence = 0;
+  const selectedName = element("h4", "", { tabIndex: -1, hidden: true });
+  picker.append(choices, more);
+  dialog.append(picker, back, selectedName, status, problem, rate);
+  let offset = 0;
+  let currentChoice;
+
+  back.onclick = () => {
+    back.hidden = selectedName.hidden = true;
+    rate.replaceChildren();
+    picker.hidden = false;
+    problem.textContent = "";
+    currentChoice?.focus();
+  };
 
   async function loadZones() {
-    ++sequence;
-    rate.replaceChildren();
-    picker.replaceChildren();
-    picker.disabled = true;
-    const { zonities, total } = await request(url(zonitiesPath, { provider_id: providerID, q: search.value.trim() }));
-    option(picker, "", "Choose a Zonity");
-    for (const zone of zonities) option(picker, zone.id, zone.name);
-    picker.disabled = !zonities.length;
-    status.textContent = !zonities.length ? "No matching Zonities." : total > zonities.length ? "Refine your search to find other Zonities." : "";
-  }
-
-  searchForm.onsubmit = event => {
-    event.preventDefault();
-    return run(submit, loadZones, problem);
-  };
-  picker.onchange = () => run(null, async () => {
-    const requestID = ++sequence;
-    rate.replaceChildren();
-    status.textContent = "";
-    if (!picker.value) return;
-    const key = { provider_id: providerID, item_id: item.id, geo_zone_id: picker.value };
-    try {
-      const price = await request(url(pricingPath, key));
-      if (requestID === sequence) renderRate(rate, price, key);
-    } catch (error) {
-      if (requestID !== sequence) return;
-      if (error.status !== 404) throw error;
-      status.textContent = "This variant is not available for delivery in that Zonity.";
+    const { zonities, total } = await request(url(zonitiesPath, { provider_id: providerID, item_id: item.id, offset }));
+    if (!dialog.open) return;
+    for (const zone of zonities) {
+      const button = element("button", zone.name, { type: "button", className: "secondary zonity-choice-button" });
+      if (zone.distance_km !== undefined) button.append(element("small", zone.distance_km.toFixed(1) + " km"));
+      button.onclick = () => run(button, async () => {
+        const key = { provider_id: providerID, item_id: item.id, geo_zone_id: zone.id };
+        const price = await request(url(pricingPath, key));
+        if (!dialog.open) return;
+        currentChoice = button;
+        picker.hidden = true;
+        back.hidden = selectedName.hidden = false;
+        selectedName.textContent = zone.name;
+        renderRate(rate, price, key);
+        selectedName.focus();
+      }, problem);
+      choices.append(button);
     }
-  }, problem);
-  search.focus();
-  await run(submit, loadZones, problem);
+    offset += zonities.length;
+    more.hidden = offset >= total;
+    if (!offset) status.textContent = "No nearby Zonities.";
+  }
+  more.onclick = () => run(more, loadZones, problem);
+  if (!await run(null, loadZones, problem) && dialog.open) {
+    more.hidden = false;
+    more.textContent = "Retry Zonities";
+    more.onclick = async () => {
+      if (await run(more, loadZones, problem)) {
+        more.textContent = "More Zonities";
+        more.onclick = () => run(more, loadZones, problem);
+      }
+    };
+  }
 }

@@ -26,9 +26,9 @@ export function option(select, id, name) {
   select.append(element("option", name, { value: id }));
 }
 
-export function action(label, handle, className = "secondary") {
+export function action(label, handle, className = "secondary", problem) {
   const button = element("button", label, { type: "button", className });
-  button.onclick = () => run(button, handle);
+  button.onclick = () => run(button, handle, problem);
   return button;
 }
 
@@ -84,20 +84,30 @@ export async function request(path, method = "GET", data, headers = {}) {
 }
 
 export async function run(button, operation, problem = document.querySelector("#problem")) {
-  document.querySelector("#status").textContent = "";
+  if (button?.disabled) return false;
+  const status = document.querySelector("#status");
+  window.clearTimeout(successTimer);
+  status.textContent = "";
   problem.textContent = "";
   if (button) button.disabled = true;
   try {
     await operation();
+    return true;
   } catch (error) {
     problem.textContent = error.message;
+    return false;
   } finally {
     if (button) button.disabled = false;
   }
 }
 
-export function announce(message) {
-  document.querySelector("#status").textContent = message;
+let successTimer;
+export function announce(message, { visible = false } = {}) {
+  const status = document.querySelector("#status");
+  window.clearTimeout(successTimer);
+  status.classList.toggle("sr-only", !visible);
+  status.textContent = message;
+  if (visible) successTimer = window.setTimeout(() => status.classList.add("sr-only"), 5000);
 }
 
 export function money(amount, currency) {

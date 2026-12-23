@@ -37,11 +37,12 @@ async function start() {
       const button = element("button", `Sign in as fixture ${audience}`, { type: "button" });
       button.onclick = () => run(button, async () => {
         await request(`/_zon/fixture-session/${audience}`, "POST");
-        await start();
+        await openApp();
       });
       content.append(button);
     } else {
-      content.append(link(`Sign in as ${audience}`, `${workspace}/login`, "action"));
+      const next = location.pathname + location.search + location.hash;
+      content.append(link(`Sign in as ${audience}`, `${workspace}/login?${new URLSearchParams({ next })}`, "action"));
     }
     return;
   }
@@ -54,4 +55,11 @@ async function start() {
   else await customerScreen(content, config.offering_slug, config.fixture, cartShortcut, header);
 }
 
-run(null, start);
+const retry = document.querySelector("#retry");
+async function openApp(button) {
+  const opened = await run(button, start);
+  if (opened && button) document.querySelector("#page-title").focus();
+  retry.hidden = opened;
+}
+retry.onclick = () => openApp(retry);
+void openApp();

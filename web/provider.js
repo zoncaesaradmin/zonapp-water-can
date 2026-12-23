@@ -135,6 +135,7 @@ async function providerMenu(target, query, refreshOrders) {
       for (const item of variants) {
         const row = element("div", undefined, { className: "line" });
         row.append(element("div", `${item.variant} · ${money(item.price_minor, item.currency)} · ${item.published ? "Published" : "Draft"}`));
+        const problem = element("p", "", { role: "alert" });
         const publish = action(item.published ? "Unpublish" : "Publish", async () => {
           const { id, product_id, version, name, description, variant, price_minor, currency, zonities } = item;
           const saved = await request(commerce + "/menu-items", "POST", {
@@ -143,12 +144,12 @@ async function providerMenu(target, query, refreshOrders) {
           items = items.map(row => row.id === saved.id ? saved : row);
           render();
           announce(saved.published ? "Variant published." : "Variant unpublished.");
-        });
+        }, "secondary", problem);
         publish.setAttribute("aria-label", `${item.published ? "Unpublish" : "Publish"} ${item.name} ${item.variant}`);
         const price = action("Zonity price", () => editZonityPrice(query.provider_id, item, price));
         price.ariaLabel = `Zonity price for ${item.name} · ${item.variant}`;
         row.append(price, publish);
-        card.append(row);
+        card.append(row, problem);
       }
       list.append(card);
     }
@@ -223,7 +224,8 @@ async function providerMenu(target, query, refreshOrders) {
       editor.replaceChildren();
       add.focus();
     }));
-    form.append(fieldset, controls);
+    const problem = element("p", "", { role: "alert" });
+    form.append(fieldset, controls, problem);
     editor.replaceChildren(form);
     name.focus();
     form.onsubmit = event => {
@@ -239,7 +241,7 @@ async function providerMenu(target, query, refreshOrders) {
         render();
         announce("Menu item saved.");
         add.focus();
-      });
+      }, problem);
     };
   }
 
@@ -262,7 +264,8 @@ async function providerOrders(target, query, canFulfill, canManage) {
   for (const [key, name] of Object.entries(labels)) option(status, key, name);
   const list = element("div");
   const navigation = element("div", undefined, { className: "actions" });
-  target.append(list, navigation);
+  const readProblem = element("p", "", { role: "alert" });
+  target.append(list, readProblem, navigation);
   let sequence = 0;
   async function load(cursor = "") {
     const own = ++sequence;
@@ -271,18 +274,22 @@ async function providerOrders(target, query, canFulfill, canManage) {
       page = await request(url(commerce + "/work", { ...query, status: status.value, cursor }));
     } catch (error) {
       if (own !== sequence) return;
-      if (!cursor) list.replaceChildren();
-      navigation.replaceChildren(action("Retry orders", () => load(cursor)));
-      list.append(element("p", error.message));
-      return;
+      if (!cursor) list.querySelectorAll("button").forEach(button => { button.disabled = true; });
+      navigation.replaceChildren(action("Retry orders", async () => {
+        if (await load(cursor)) orderHeading.focus();
+      }));
+      readProblem.textContent = "Could not load orders. " + error.message;
+      return false;
     }
-    if (own !== sequence) return;
+    if (own !== sequence) return false;
+    readProblem.textContent = "";
     if (!cursor) list.replaceChildren();
     if (!page.orders.length && !cursor) list.append(element("p", "No Water Can orders match this view."));
     for (const order of page.orders) {
       const card = element("article");
       const receipt = order.purchase_id || order.id;
-      card.append(element("h3", `Order ${receipt.slice(0, 8).toUpperCase()}`), element("p", labels[order.status] ?? order.status),
+      const orderStatus = element("p", labels[order.status] ?? order.status);
+      card.append(element("h3", `Order ${receipt.slice(0, 8).toUpperCase()}`), orderStatus,
         element("strong", order.delivered_total_minor == null ? money(order.total_minor, order.currency)
           : `Delivery charge ${money(order.delivered_total_minor, order.currency)}`));
       if (order.fulfillment_details) card.append(element("p", order.fulfillment_details));
@@ -304,24 +311,32 @@ async function providerOrders(target, query, canFulfill, canManage) {
         adjustment.dataset.adjustmentOrder = order.id;
         controls.append(adjustment);
       }
+      const problem = element("p", "", { role: "alert" });
       for (const [name, next] of (canFulfill ? transitions[order.status] : undefined) ?? []) {
         const save = async delivered_lines => {
           await request(commerce + "/work", "PATCH", {
             ...scope, status: order.status, next_status: next, delivered_lines
           });
-          await load();
-          announce(`Order status saved: ${labels[next]}.`);
+          orderStatus.textContent = labels[next];
+          controls.querySelectorAll("[data-transition]").forEach(control => control.remove());
+          const loaded = await load();
+          announce("Order status saved: " + labels[next] + ".", { visible: loaded && status.value === "open" && !Object.hasOwn(transitions, next) });
         };
-        const button = action(name, () => next === "fulfilled" ? confirmDelivery(order, button, save, orderHeading) : save());
+        const button = action(name, () => next === "fulfilled" ? confirmDelivery(order, button, save, orderHeading) : save(), "secondary", problem);
+        button.dataset.transition = "";
         controls.append(button);
       }
-      card.append(controls);
+      card.append(controls, problem);
       list.append(card);
     }
     navigation.replaceChildren(action("Refresh orders", () => load()));
     if (page.next_cursor) navigation.append(action("More orders", () => load(page.next_cursor)));
+    return true;
   }
-  status.onchange = () => run(null, () => load());
+  status.onchange = () => {
+    list.replaceChildren();
+    return run(null, () => load());
+  };
   await load();
   return load;
 }

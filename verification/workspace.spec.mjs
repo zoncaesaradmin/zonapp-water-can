@@ -146,7 +146,11 @@ test("shows a Zonity rate and signed customer adjustment in the menu and cart", 
   await signIn(page, "provider");
   await page.getByRole("button", { name: "Zonity price for Water refill · 20 L", exact: true }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("combobox", { name: "Zonity", exact: true }).selectOption("fixture-zonity");
+  await expect(dialog.getByRole("searchbox")).toHaveCount(0);
+  await expect(dialog.getByRole("group", { name: "Nearby Zonities" }).getByRole("button")).toHaveText([
+    "Lakeview Residency, HSR Layout0.9 km", "Market Court, Haralur2.8 km"
+  ]);
+  await dialog.getByRole("button", { name: /Lakeview Residency/ }).click();
   await expect(dialog.getByText(/Supplier default is ₹50.00/)).toBeVisible();
   await dialog.getByRole("spinbutton", { name: "Price per can (INR)" }).fill("54");
   await dialog.getByRole("button", { name: "Save rate" }).click();
@@ -316,6 +320,50 @@ test("uses the selected Zonity or defaults to the first resident membership with
   await expect(page.getByRole("heading", { name: "Platform cart" })).toBeVisible();
 });
 
+test("keeps the confirmed Water Can quantity when a cart refresh fails", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  const refill = { id: "refill", name: "Water refill", price_minor: 3500, currency: "INR" };
+  await page.route("**/api/customer/v1/applications/water-can/workspace", route =>
+    route.fulfill({ json: { offering_slug: "water-can", fixture: false } }));
+  await page.route("**/api/app/v1/onboarding/memberships", route =>
+    route.fulfill({ json: { memberships: [{ zone_id: "home", name: "Lakeview", membership_type: "resident" }] } }));
+  await page.route(url => url.pathname === "/api/offering/v1/menus", route =>
+    route.fulfill({ json: { menus: [{ provider_id: "supply", provider_name: "Water Supply" }], items: [refill] } }));
+  let quantity = 0;
+  let writes = 0;
+  let failedRefresh = false;
+  await page.route(url => url.pathname === "/api/offering/v1/cart", async route => {
+    if (route.request().method() === "PUT") {
+      if (++writes === 1) return route.fulfill({ status: 503, json: { detail: "Cart temporarily unavailable." } });
+      quantity = route.request().postDataJSON().quantity;
+      return route.fulfill({ status: 204 });
+    }
+    if (quantity && !failedRefresh) {
+      failedRefresh = true;
+      return route.fulfill({ status: 503, json: { detail: "Cart temporarily unavailable." } });
+    }
+    return route.fulfill({ json: { version: quantity, lines: quantity ? [{ ...refill, quantity }] : [], groups: [] } });
+  });
+  await signIn(page, "customer");
+  const card = page.getByRole("article").filter({ hasText: "Water refill" });
+  const count = card.getByRole("status", { name: "Quantity in cart for Water refill" });
+  const add = card.getByRole("button", { name: "Add one Water refill" });
+  await add.click();
+  await expect(card.getByRole("alert")).toHaveText("Cart temporarily unavailable.");
+  await expect(count).toHaveText("0");
+  await add.click();
+  await expect(count).toHaveText("1");
+  await expect(add).toBeDisabled();
+  await expect(card.getByRole("alert")).toHaveText("Quantity updated. Refresh the cart to keep editing.");
+  await page.screenshot({ path: testInfo.outputPath("water-can-confirmed-quantity-retry-320.png") });
+  await card.getByRole("button", { name: "Retry cart" }).click();
+  await expect(add).toBeEnabled();
+  await expect(add).toBeFocused();
+  await expect(count).toHaveText("1");
+  await expect(card.getByRole("alert")).toHaveText("");
+  expect(writes).toBe(2);
+});
+
 test("switches fixture cases in the preview without losing the demo cart", async ({ page }, testInfo) => {
   test.skip(!testInfo.config.metadata.fixtureCases, "Requires a kit with fixture cases.");
   await signIn(page, "customer");
@@ -457,7 +505,9 @@ test("offers provider sign-in when the appliance session has expired", async ({ 
   await page.route("**/api/provider/v1/auth/session", route => route.fulfill({ status: 401, json: {} }));
   await page.route("**/provider/mini-apps/water-can/fixture.mjs", route => route.fulfill({ status: 404 }));
   await page.goto("/provider/mini-apps/water-can/");
-  await expect(page.getByRole("link", { name: "Sign in as provider" })).toHaveAttribute("href", "/provider/login");
+  const signIn = new URL(await page.getByRole("link", { name: "Sign in as provider" }).getAttribute("href"), page.url());
+  expect(signIn.pathname).toBe("/provider/login");
+  expect(signIn.searchParams.get("next")).toBe(new URL(page.url()).pathname + new URL(page.url()).search);
 });
 
 test("links an internal provider back to their scoped profile", async ({ page }) => {

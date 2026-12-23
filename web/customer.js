@@ -229,6 +229,7 @@ async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut, hea
     const amounts = () => new Map(cart.lines.map(line => [line.id, line.quantity]));
     let saving = false;
     let refreshing = false;
+    let cartStale = false;
 
     function updateQuantities() {
       const quantities = amounts();
@@ -236,8 +237,8 @@ async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut, hea
         const count = quantities.get(id) ?? 0;
         if (quantity.value !== String(count)) quantity.value = count;
         remove.disabled = count === 0;
-        remove.ariaDisabled = String(saving);
-        add.ariaDisabled = String(saving);
+        remove.ariaDisabled = String(saving || cartStale);
+        add.ariaDisabled = String(saving || cartStale);
       }
     }
 
@@ -245,6 +246,12 @@ async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut, hea
       const latest = await loadCart();
       if (menu.isConnected && !saving) {
         cart = latest;
+        cartStale = false;
+        for (const { retry, problem } of cards.values()) {
+          if (retry.hidden) continue;
+          retry.hidden = true;
+          problem.textContent = "";
+        }
         updateQuantities();
       }
     };
@@ -270,37 +277,60 @@ async function showSuppliers(shelf, zoneID, offering, fixture, cartShortcut, hea
         const purchase = element("div", undefined, { className: "actions" });
         const stepper = element("div", undefined, { className: "quantity-stepper" });
         const quantity = element("output", undefined, { ariaLabel: `Quantity in cart for ${description}` });
-        const change = delta => () => run(null, async () => {
-          if (saving) return;
-          const next = Math.max(0, (amounts().get(item.id) ?? 0) + delta);
-          saving = true;
-          cartWrites += 1;
-          updateCheckoutControls();
-          updateQuantities();
-          try {
-            await request(cartPath, "PUT", { geo_zone_id: zoneID, item_id: item.id, quantity: next, version: cart.version });
-            cart = await loadCart();
-          } catch (error) {
-            if (error.status !== 409) throw error;
-            cart = await loadCart();
-            throw new Error("The cart changed. Review the latest quantity and try again.");
-          } finally {
-            saving = false;
-            cartWrites -= 1;
+        const problem = element("p", "", { role: "alert" });
+        const retry = action("Retry cart", async () => {
+          await restoreCart();
+          add.focus();
+        }, "secondary", problem);
+        retry.hidden = true;
+        const change = delta => () => {
+          if (saving || cartStale) return;
+          return run(null, async () => {
+            const next = Math.max(0, (amounts().get(item.id) ?? 0) + delta);
+            saving = true;
+            cartWrites += 1;
             updateCheckoutControls();
             updateQuantities();
-          }
-        });
+            try {
+              let conflict = false;
+              try {
+                await request(cartPath, "PUT", { geo_zone_id: zoneID, item_id: item.id, quantity: next, version: cart.version });
+              } catch (error) {
+                if (error.status !== 409) throw error;
+                conflict = true;
+              }
+              if (!conflict) {
+                const lines = cart.lines.filter(line => line.id !== item.id);
+                if (next > 0) lines.push({ ...item, quantity: next });
+                cart = { ...cart, lines };
+                setCartCount(lines.reduce((count, row) => count + row.quantity, 0));
+              }
+              try {
+                cart = await loadCart();
+              } catch {
+                cartStale = true;
+                retry.hidden = false;
+                throw new Error(conflict ? "The cart changed. Refresh it before trying again." : "Quantity updated. Refresh the cart to keep editing.");
+              }
+              if (conflict) throw new Error("The cart changed. Review the latest quantity and try again.");
+            } finally {
+              saving = false;
+              cartWrites -= 1;
+              updateCheckoutControls();
+              updateQuantities();
+            }
+          }, problem);
+        };
         const remove = element("button", "−", { type: "button", ariaLabel: `Remove one ${description}`, onclick: change(-1) });
         const add = element("button", "+", { type: "button", ariaLabel: `Add one ${description}`, onclick: change(1) });
         const price = element("strong");
         const detail = element("p");
-        cards.set(item.id, { quantity, remove, add, price, detail });
+        cards.set(item.id, { quantity, remove, add, price, detail, retry, problem });
         stepper.append(remove, quantity, add);
         purchase.append(price, stepper);
         card.append(element("h3", description));
         if (item.description) card.append(element("p", item.description));
-        card.append(purchase, detail);
+        card.append(purchase, detail, problem, retry);
         updatePrice(item);
         items.append(card);
       }

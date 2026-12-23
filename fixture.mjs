@@ -270,10 +270,17 @@ export function fixtureAPI(audience, fixtureCase) {
         return null;
       }
       case "/api/provider/v1/offering/menu-zonities": {
-        const query = (route.searchParams.get("q") ?? "").toLowerCase();
-        const zonities = memberships.filter(member => member.name.toLowerCase().includes(query))
-          .map(member => ({ id: member.zone_id, name: member.name }));
-        return { zonities, total: zonities.length };
+        const offset = Number(route.searchParams.get("offset") ?? 0);
+        const itemID = route.searchParams.get("item_id");
+        const item = providerItems.find(row => row.id === itemID);
+        if (itemID && !item) throw new RequestError(404);
+        const zonities = memberships.filter(member =>
+          (providerID === primarySupplier.id || member.zone_id === residentZone) &&
+          (!item || (deliveryAvailable && (item.zonities?.includes(member.zone_id) ?? true)))
+        ).map(member => ({
+          id: member.zone_id, name: member.name, distance_km: member.zone_id === residentZone ? 0.9 : 2.8
+        })).sort((first, second) => first.distance_km - second.distance_km);
+        return { zonities: zonities.slice(offset, offset + 12), total: zonities.length };
       }
       case "/api/provider/v1/offering/menu-pricing": {
         const orderID = data?.order_id ?? route.searchParams.get("order_id");
