@@ -12,16 +12,36 @@ export function confirmDelivery(order, opener, saveDelivery, fallback) {
   const counts = order.lines.map(line => field(form, `${line.offering_name} (${line.quantity} ordered)`, "input", {
     type: "number", required: true, step: "1", min: "0", max: maxWaterDeliveryQuantity
   }));
+  const tracking = order.can_balance?.tracked ?? false;
+  const opening = tracking ? null : field(form, "Cans already with customer (opening count)", "input", {
+    type: "number", required: true, step: "1", min: "0", max: "50000", value: "0"
+  });
+  if (tracking) form.append(element("p", `Cans already with customer: ${order.can_balance.cans_with_customer}`));
+  const returned = field(form, "Empty cans returned", "input", { type: "number", required: true, step: "1", min: "0", max: "50000" });
+  const same = element("button", "Same as delivered", { type: "button", className: "secondary" });
+  const projected = element("output", undefined, { hidden: true });
+  form.append(same, projected);
   const charge = element("output", undefined, { hidden: true });
   const problem = element("p", undefined, { role: "alert" });
   const save = element("button", "Confirm delivery", { type: "submit" });
   form.append(charge, save, problem);
-  form.addEventListener("input", () => {
+  const deliveredCans = () => counts.reduce((total, input) => total + input.valueAsNumber, 0);
+  const heldCans = () => tracking ? order.can_balance.cans_with_customer : opening.valueAsNumber;
+  function updateTotals() {
     const amount = counts.reduce((total, input, index) => total + input.valueAsNumber * order.lines[index].unit_price_minor, 0);
     charge.hidden = !counts.every(input => input.validity.valid) || !Number.isSafeInteger(amount);
     if (!charge.hidden) charge.textContent = `Final delivery charge ${money(amount, order.currency)}`;
+    const held = heldCans(), delivered = deliveredCans(), empty = returned.valueAsNumber;
+    returned.max = String(Number.isFinite(held + delivered) ? Math.min(50000, held + delivered) : 50000);
+    projected.hidden = !Number.isSafeInteger(held + delivered - empty) || !returned.validity.valid || (opening && !opening.validity.valid);
+    if (!projected.hidden) projected.textContent = `Cans with customer after delivery: ${held + delivered - empty}`;
     problem.textContent = "";
-  });
+  }
+  form.addEventListener("input", updateTotals);
+  same.onclick = () => {
+    if (Number.isSafeInteger(deliveredCans())) returned.value = String(deliveredCans());
+    updateTotals();
+  };
   dialog.append(form);
   counts[0]?.focus();
   const close = dialog.querySelector(".dialog-header button");
@@ -36,9 +56,13 @@ export function confirmDelivery(order, opener, saveDelivery, fallback) {
     return run(save, async () => {
       const lines = order.lines.map((line, index) => ({ line_number: line.line_number, quantity: counts[index].valueAsNumber }));
       if (!lines.some(line => line.quantity > 0)) throw new Error("Enter at least one delivered can.");
+      if (!Number.isSafeInteger(returned.valueAsNumber) || returned.valueAsNumber > heldCans() + deliveredCans()) {
+        throw new Error("Enter the number of empty cans actually returned, including zero if none.");
+      }
       close.disabled = true;
       try {
-        await saveDelivery(lines);
+        await saveDelivery({ delivered_lines: lines, empty_cans_returned: returned.valueAsNumber,
+          ...(tracking ? {} : { opening_cans: heldCans() }) });
         dialog.close();
       } finally {
         close.disabled = false;
@@ -135,11 +159,27 @@ export async function showKhata(opener, scope, canManage, order) {
   function render(statement) {
     const monthLabel = label.format(new Date(`${statement.month}-01T00:00:00Z`));
     content.replaceChildren(element("h4", monthLabel));
-    if (!statement.accounts.length) content.append(element("p", "No Water Can khata activity for this period."));
+    if (!statement.accounts.length && !statement.can_inventory?.length) content.append(element("p", "No Water Can khata activity for this period."));
+    for (const inventory of statement.can_inventory ?? []) {
+      const card = element("section", undefined, { className: "panel" });
+      card.append(element("h4", scope ? "Can inventory" : `${inventory.provider_name || "Supplier"} · Can inventory`));
+      if (inventory.tracked) {
+        const rows = element("dl", undefined, { className: "khata-totals" });
+        for (const [name, value] of [["Opening cans", inventory.opening_cans], ["Delivered this month", inventory.delivered_cans],
+          ["Empties returned", inventory.returned_cans], ["Cans with customer", inventory.cans_with_customer]]) {
+          rows.append(element("dt", name), element("dd", String(value)));
+        }
+        card.append(rows);
+      } else card.append(element("p", "Can inventory tracking has not started."));
+      if (scope && canManage && statement.month === statement.current_month && (!inventory.tracked || inventory.cans_with_customer > 0)) {
+        canReturnForm(card, inventory, statement.month);
+      }
+      content.append(card);
+    }
     for (const account of statement.accounts) {
       const card = element("section", undefined, { className: "panel" });
       const display = amount => money(amount, account.currency);
-      const rows = element("dl", undefined, { className: "khata-totals" });
+      const rows = element("dl", undefined, { className: "khata-totals khata-money-totals" });
       for (const [name, value] of [
         ["Cans delivered", String(account.cans)], ["Opening balance", display(account.opening_minor)],
         ["Monthly total", display(account.charges_minor)], ["Payments recorded", display(account.payments_minor)],
@@ -152,6 +192,61 @@ export async function showKhata(opener, scope, canManage, order) {
       }
       content.append(card);
     }
+  }
+
+  function canReturnForm(card, inventory, month) {
+    const form = element("form");
+    const opening = inventory.tracked ? null : field(form, "Cans already with customer (opening count)", "input", {
+      type: "number", min: "0", max: "50000", step: "1", value: "0", required: true
+    });
+    const returned = field(form, "Empty cans returned", "input", { type: "number", required: true,
+      min: "1", max: inventory.tracked ? Math.min(50000, inventory.cans_with_customer) : 50000, step: "1" });
+    const save = element("button", "Record return", { type: "submit" });
+    const refresh = element("button", "Refresh can balance", { type: "button", className: "secondary", hidden: true });
+    const error = element("p", undefined, { role: "alert" });
+    let previous, key;
+    let saved = false;
+    function pending(value) { savePending = close.disabled = period.disabled = year.disabled = value; }
+    refresh.onclick = async () => {
+      pending(true);
+      try { await run(refresh, async () => render(await load(month)), error); }
+      finally { pending(false); (refresh.isConnected ? refresh : period).focus(); }
+    };
+    form.onsubmit = event => {
+      event.preventDefault();
+      if (savePending || saved) return;
+      return run(save, async () => {
+        const count = returned.valueAsNumber;
+        const held = inventory.tracked ? inventory.cans_with_customer : opening.valueAsNumber;
+        if (!Number.isSafeInteger(count) || count < 1 || count > held) throw new Error("Enter a return count within the number of cans with the customer.");
+        const body = { ...scope, empty_cans_returned: count, ...(opening ? { opening_cans: held } : {}) };
+        const payload = JSON.stringify(body);
+        if (payload !== previous) key = crypto.randomUUID();
+        previous = payload;
+        pending(true);
+        try {
+          await request(providerPath, "PATCH", body, { "Idempotency-Key": key });
+          saved = true;
+          save.hidden = returned.disabled = true;
+          if (opening) opening.disabled = true;
+          refresh.hidden = false;
+          status.textContent = "Empty cans returned.";
+          render(await load(month));
+        } catch (reason) {
+          if (!saved && reason.status === 409) {
+            save.hidden = true;
+            refresh.hidden = false;
+            throw new Error("The can balance changed. Refresh before recording the return.");
+          }
+          throw reason;
+        } finally {
+          pending(false);
+          if (!refresh.hidden) (refresh.isConnected ? refresh : period).focus();
+        }
+      }, error);
+    };
+    form.append(save, refresh, error);
+    card.append(form);
   }
 
   function paymentForm(card, paymentScope, account, month) {

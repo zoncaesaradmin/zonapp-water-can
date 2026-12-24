@@ -77,6 +77,36 @@ function fixtureMonth() {
   return new Date(Date.now() + 19_800_000).toISOString().slice(0, 7);
 }
 
+function fixtureCanInventory(state, provider, month = fixtureMonth()) {
+  const movements = state.canMovements.filter(entry => entry.provider_id === provider.provider_id && entry.month <= month);
+  const result = { provider_id: provider.provider_id, provider_name: provider.provider_name, tracked: !!movements.length,
+    opening_cans: 0, delivered_cans: 0, returned_cans: 0, cans_with_customer: 0 };
+  for (const movement of movements) {
+    result.opening_cans += movement.opening;
+    result.cans_with_customer += movement.opening + movement.delivered - movement.returned;
+    if (movement.month < month) result.opening_cans += movement.delivered - movement.returned;
+    else {
+      result.delivered_cans += movement.delivered;
+      result.returned_cans += movement.returned;
+    }
+  }
+  return result;
+}
+
+function fixtureCanMovement(state, order, key, delivered, returned = 0, opening) {
+  if (!Number.isInteger(returned) || returned < 0 || returned > 50000 ||
+    (opening !== undefined && (!Number.isInteger(opening) || opening < 0 || opening > 50000))) throw new RequestError(400);
+  const old = state.canMovements.find(entry => entry.key === key && entry.provider_id === order.provider_id);
+  if (old) {
+    if (old.order_id !== order.id || old.delivered !== delivered || old.returned !== returned || old.opening !== (opening ?? 0)) throw new RequestError(409);
+    return;
+  }
+  const current = fixtureCanInventory(state, order);
+  if ((current.tracked && opening !== undefined) || returned > current.cans_with_customer + (opening ?? 0) + delivered) throw new RequestError(409);
+  state.canMovements.push({ key, order_id: order.id, provider_id: order.provider_id, provider_name: order.provider_name,
+    delivered, returned, opening: opening ?? 0, month: fixtureMonth() });
+}
+
 function fixtureKhata(state, month, order) {
   const current = fixtureMonth();
   const selected = month || current;
@@ -108,7 +138,8 @@ function fixtureKhata(state, month, order) {
       account.payments_minor += payment;
     }
   }
-  return { month: selected, current_month: current, accounts: [...accounts.values()].filter(account =>
+  const providers = order ? [order] : [...new Map(state.canMovements.filter(row => row.month <= selected).map(row => [row.provider_id, row])).values()];
+  return { month: selected, current_month: current, can_inventory: providers.map(provider => fixtureCanInventory(state, provider, selected)), accounts: [...accounts.values()].filter(account =>
     order || account.cans || account.payments_minor || account.balance_minor) };
 }
 
@@ -124,6 +155,7 @@ export function fixtureAPI(audience, fixtureCase) {
     state.zonityPrices ??= {};
     state.customerAdjustments ??= {};
     state.payments ??= [];
+    state.canMovements ??= [];
     const seedVersion = state.seedVersion ?? 1;
     const upgradeMenu = seedVersion < initial.seedVersion;
     const upgradeCarts = state.carts === undefined;
@@ -261,6 +293,12 @@ export function fixtureAPI(audience, fixtureCase) {
         const statement = fixtureKhata(state, route.searchParams.get("month"), order);
         if (method === "GET") return statement;
         const key = headers?.["Idempotency-Key"];
+        if (method === "PATCH") {
+          if (!key || !Number.isInteger(data.empty_cans_returned) || data.empty_cans_returned < 1) throw new RequestError(400);
+          fixtureCanMovement(state, order, "return:" + key, 0, data.empty_cans_returned, data.opening_cans);
+          save();
+          return null;
+        }
         const { amount_minor, reference = "" } = data;
         if (method !== "POST" || !key || !Number.isSafeInteger(amount_minor) || amount_minor < 1 || reference.length > 120) throw new RequestError(400);
         const { provider_id, provider_name, currency } = order;
@@ -350,10 +388,13 @@ export function fixtureAPI(audience, fixtureCase) {
         const orders = state.orders.filter(order => (order.provider_id ?? primarySupplier.id) === providerID);
         const status = route.searchParams.get("status");
         if (method === "GET") return { orders: orders.filter(order => !status || order.status === status ||
-          (status === "open" && openStatuses.includes(order.status))).map(order => order.delivered_total_minor === undefined ? order : {
+          (status === "open" && openStatuses.includes(order.status))).map(order => {
+          const inventory = fixtureCanInventory(state, order);
+          return { ...(order.delivered_total_minor === undefined ? order : {
           ...order, total_minor: order.delivered_total_minor, lines: order.lines.map(line => ({
             ...line, quantity: line.delivered_quantity, line_total_minor: line.delivered_quantity * line.unit_price_minor
           }))
+        }), can_balance: { tracked: inventory.tracked, cans_with_customer: inventory.cans_with_customer } };
         }) };
         const order = orders.find(order => order.id === data.order_id);
         if (!order) throw new RequestError(409);
@@ -368,8 +409,14 @@ export function fixtureAPI(audience, fixtureCase) {
             })) throw new RequestError(400);
           if (order.status === "fulfilled") {
             if (order.lines.some(line => line.delivered_quantity !== counts.get(line.line_number))) throw new RequestError(409);
+            if (data.empty_cans_returned !== undefined || data.opening_cans !== undefined) {
+              if (!state.canMovements.some(entry => entry.key === "delivery:" + order.id)) throw new RequestError(409);
+              fixtureCanMovement(state, order, "delivery:" + order.id, [...counts.values()].reduce((total, count) => total + count, 0), data.empty_cans_returned, data.opening_cans);
+            }
             return null;
           }
+          fixtureCanMovement(state, order, "delivery:" + order.id, [...counts.values()].reduce((total, count) => total + count, 0), data.empty_cans_returned, data.opening_cans);
+          order.empty_cans_returned = data.empty_cans_returned ?? 0;
           for (const line of order.lines) line.delivered_quantity = counts.get(line.line_number);
           order.delivered_total_minor = order.lines.reduce((sum, line) => sum + line.delivered_quantity * line.unit_price_minor, 0);
           order.delivered_month = fixtureMonth();

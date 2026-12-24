@@ -65,6 +65,8 @@ test("orders Water Can variants from the page cart action and fulfills the fixtu
   const delivery = page.getByRole("dialog", { name: "Confirm delivery" });
   await delivery.getByRole("spinbutton", { name: "Water refill · 10 L (1 ordered)" }).fill("2");
   await delivery.getByRole("spinbutton", { name: "New water can · 20 L (1 ordered)" }).fill("0");
+  await delivery.getByRole("spinbutton", { name: "Empty cans returned" }).fill("1");
+  await expect(delivery.getByText("Cans with customer after delivery: 1")).toBeVisible();
   await expect(delivery.getByText("Final delivery charge ₹70.00")).toBeVisible();
   await delivery.getByRole("button", { name: "Confirm delivery" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Order status saved: Completed." })).toBeVisible();
@@ -78,8 +80,13 @@ test("orders Water Can variants from the page cart action and fulfills the fixtu
   ]);
   await orders.getByRole("button", { name: "Customer khata" }).click();
   const providerKhata = page.getByRole("dialog", { name: "Customer khata" });
-  const statement = dialog => dialog.locator("dl dd").allTextContents();
+  const statement = dialog => dialog.locator(".khata-money-totals dd").allTextContents();
   await expect.poll(() => statement(providerKhata)).toEqual(["2", "₹0.00", "₹70.00", "₹0.00", "₹70.00"]);
+  const canBalance = dialog => dialog.locator("dt").filter({ hasText: "Cans with customer" }).locator("+ dd");
+  await expect(canBalance(providerKhata)).toHaveText("1");
+  await providerKhata.getByRole("spinbutton", { name: "Empty cans returned" }).fill("1");
+  await providerKhata.getByRole("button", { name: "Record return" }).click();
+  await expect(canBalance(providerKhata)).toHaveText("0");
   const payment = providerKhata.getByRole("spinbutton", { name: "Payment amount (INR)" });
   await payment.press("ArrowUp");
   await expect(payment).toHaveValue("1");
@@ -103,6 +110,8 @@ test("orders Water Can variants from the page cart action and fulfills the fixtu
   await page.getByRole("button", { name: "My khata" }).click();
   const customerKhata = page.getByRole("dialog", { name: "My khata" });
   await expect.poll(() => statement(customerKhata)).toEqual(["2", "₹0.00", "₹70.00", "₹10.25", "₹59.75"]);
+  await expect(canBalance(customerKhata)).toHaveText("0");
+  await expect(customerKhata.getByRole("button", { name: "Record return" })).toHaveCount(0);
   await expect(customerKhata.getByRole("button", { name: "Record payment" })).toHaveCount(0);
   await expect(customerKhata.getByRole("button", { name: "Show month" })).toHaveCount(0);
   const month = customerKhata.getByRole("combobox", { name: "Month" });
@@ -231,7 +240,8 @@ test("shows a Zonity rate and signed customer adjustment in the menu and cart", 
   await dialog.getByRole("button", { name: "Close" }).click();
   await adjustedOrder.getByRole("button", { name: "Accept order" }).click();
   await adjustedOrder.getByRole("button", { name: "Complete delivery" }).click();
-  await dialog.getByRole("spinbutton").fill("1");
+  await dialog.getByRole("spinbutton").first().fill("1");
+  await dialog.getByRole("spinbutton", { name: "Empty cans returned" }).fill("0");
   await dialog.getByRole("button", { name: "Confirm delivery" }).click();
   await page.getByRole("combobox", { name: "Order status" }).selectOption("fulfilled");
   await expect(orders.getByText("Water refill · 20 L · 1 delivered · ₹49.00 per can")).toBeVisible();
@@ -240,7 +250,7 @@ test("shows a Zonity rate and signed customer adjustment in the menu and cart", 
   await expect(card.getByText("₹49.00", { exact: true })).toBeVisible();
   await expect(card.getByText("₹54.00 base − ₹5.00 customer adjustment per can")).toBeVisible();
   await page.getByRole("button", { name: "My khata" }).click();
-  await expect(dialog.locator("dl dd").last()).toHaveText("₹49.00");
+  await expect(dialog.locator(".khata-money-totals dd").last()).toHaveText("₹49.00");
 
   await signIn(page, "provider");
   await openCustomerRate(page);
@@ -468,7 +478,8 @@ test("switches supplier menus, groups cart items, and routes orders to each supp
   async function confirmSupplierDelivery() {
     await orders.getByRole("button", { name: "Complete delivery" }).click();
     const delivery = page.getByRole("dialog", { name: "Confirm delivery" });
-    await delivery.getByRole("spinbutton").fill("1");
+    await delivery.getByRole("spinbutton").first().fill("1");
+    await delivery.getByRole("spinbutton", { name: "Empty cans returned" }).fill("0");
     await delivery.getByRole("button", { name: "Confirm delivery" }).click();
     await expect(delivery).toHaveCount(0);
   }
@@ -485,8 +496,8 @@ test("switches supplier menus, groups cart items, and routes orders to each supp
   await page.getByRole("combobox", { name: "Order status" }).selectOption("fulfilled");
   await orders.getByRole("button", { name: "Customer khata" }).click();
   const providerKhata = page.getByRole("dialog", { name: "Customer khata" });
-  await expect(providerKhata.locator("dl dd").first()).toHaveText("1");
-  await expect(providerKhata.locator("dl dd").last()).toHaveText("₹42.00");
+  await expect(providerKhata.locator(".khata-money-totals dd").first()).toHaveText("1");
+  await expect(providerKhata.locator(".khata-money-totals dd").last()).toHaveText("₹42.00");
   await providerKhata.getByRole("button", { name: "Close" }).click();
   await page.goto(providerApp + "?provider_id=unavailable-business");
   await expect(page.getByText("This business is unavailable.", { exact: false })).toBeVisible();
@@ -496,9 +507,9 @@ test("switches supplier menus, groups cart items, and routes orders to each supp
   await signIn(page, "customer");
   await page.getByRole("button", { name: "My khata" }).click();
   const customerKhata = page.getByRole("dialog", { name: "My khata" });
-  await expect(customerKhata.locator("section h4")).toHaveText(["Blue Spring Water Depot", "Southside Water Supply"], { useInnerText: true });
-  await expect(customerKhata.locator("section").filter({ hasText: "Southside Water Supply" }).locator("dl dd").last()).toHaveText("₹35.00");
-  await expect(customerKhata.locator("section").filter({ hasText: "Blue Spring Water Depot" }).locator("dl dd").last()).toHaveText("₹42.00");
+  await expect(customerKhata.locator("section:has(.khata-money-totals) h4")).toHaveText(["Blue Spring Water Depot", "Southside Water Supply"], { useInnerText: true });
+  await expect(customerKhata.locator("section:has(.khata-money-totals)").filter({ hasText: "Southside Water Supply" }).locator("dl dd").last()).toHaveText("₹35.00");
+  await expect(customerKhata.locator("section:has(.khata-money-totals)").filter({ hasText: "Blue Spring Water Depot" }).locator("dl dd").last()).toHaveText("₹42.00");
 });
 
 test("offers provider sign-in when the appliance session has expired", async ({ page }) => {

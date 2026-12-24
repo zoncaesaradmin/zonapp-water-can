@@ -35,6 +35,15 @@ amount. Completed, declined, and cancelled orders keep their recorded amounts.
   enters how many cans arrived for each item. Water Can charges those quantities
   at the unit prices in effect when delivery is confirmed. An order closed with a partial delivery
   is complete and its undelivered cans are excluded from the balance.
+- At delivery confirmation, enter the empty cans actually collected (zero if
+  none). Enter the opening count already with an existing customer only when
+  starting tracking. The confirmation shows how many cans remain with that
+  customer after the exchange.
+- The **Can inventory** section of khata shows opening cans, deliveries,
+  returns and the remaining count. This balance carries across months for
+  each supplier and customer, regardless of payment currency. Provider admins
+  can record returns separately when no delivery is taking place. Older
+  deliveries have unknown returns and are excluded from the inventory totals.
 - Customers open **My khata**. Suppliers open **Customer khata** from an order
   for that customer. Both show delivered cans, monthly charges, payments,
   opening balance and balance due. Each supplier and currency has its own

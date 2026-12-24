@@ -298,6 +298,8 @@ async function providerOrders(target, query, canFulfill, canManage) {
         ? `${line.quantity} × ${line.offering_name}`
         : `${line.offering_name} · ${line.delivered_quantity} delivered · ${money(line.unit_price_minor, order.currency)} per can`));
       card.append(lines);
+      if (order.empty_cans_returned != null) card.append(element("p", `Empty cans returned: ${order.empty_cans_returned}`));
+      if (order.can_balance?.tracked) card.append(element("p", `Cans currently with customer: ${order.can_balance.cans_with_customer}`));
       const controls = element("div", undefined, { className: "actions" });
       const scope = { provider_id: query.provider_id, order_id: order.id };
       const khata = action("Customer khata", () => showKhata(khata, scope, canManage, order));
@@ -313,9 +315,9 @@ async function providerOrders(target, query, canFulfill, canManage) {
       }
       const problem = element("p", "", { role: "alert" });
       for (const [name, next] of (canFulfill ? transitions[order.status] : undefined) ?? []) {
-        const save = async delivered_lines => {
+        const save = async delivery => {
           await request(commerce + "/work", "PATCH", {
-            ...scope, status: order.status, next_status: next, delivered_lines
+            ...scope, status: order.status, next_status: next, ...delivery
           });
           orderStatus.textContent = labels[next];
           controls.querySelectorAll("[data-transition]").forEach(control => control.remove());
