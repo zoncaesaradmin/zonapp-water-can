@@ -65,6 +65,8 @@ test("orders Water Can variants from the page cart action and fulfills the fixtu
   const delivery = page.getByRole("dialog", { name: "Confirm delivery" });
   await delivery.getByRole("spinbutton", { name: "Water refill · 10 L (1 ordered)" }).fill("2");
   await delivery.getByRole("spinbutton", { name: "New water can · 20 L (1 ordered)" }).fill("0");
+  await delivery.getByRole("button", { name: "Confirm delivery" }).click();
+  await expect(delivery).toBeVisible();
   await delivery.getByRole("spinbutton", { name: "Empty cans returned" }).fill("1");
   await expect(delivery.getByText("Cans with customer after delivery: 1")).toBeVisible();
   await expect(delivery.getByText("Final delivery charge ₹70.00")).toBeVisible();
@@ -82,6 +84,8 @@ test("orders Water Can variants from the page cart action and fulfills the fixtu
   const providerKhata = page.getByRole("dialog", { name: "Customer khata" });
   const statement = dialog => dialog.locator(".khata-money-totals dd").allTextContents();
   await expect.poll(() => statement(providerKhata)).toEqual(["2", "₹0.00", "₹70.00", "₹0.00", "₹70.00"]);
+  const customerStatement = dialog => dialog.locator("section.panel:has(.khata-money-totals)");
+  await expect(customerStatement(providerKhata).locator(".khata-can-totals dd")).toHaveText(["0", "2", "1", "1"]);
   const canBalance = dialog => dialog.locator("dt").filter({ hasText: "Cans with customer" }).locator("+ dd");
   await expect(canBalance(providerKhata)).toHaveText("1");
   await providerKhata.getByRole("spinbutton", { name: "Empty cans returned" }).fill("1");
@@ -110,6 +114,7 @@ test("orders Water Can variants from the page cart action and fulfills the fixtu
   await page.getByRole("button", { name: "My khata" }).click();
   const customerKhata = page.getByRole("dialog", { name: "My khata" });
   await expect.poll(() => statement(customerKhata)).toEqual(["2", "₹0.00", "₹70.00", "₹10.25", "₹59.75"]);
+  await expect(customerStatement(customerKhata).locator(".khata-can-totals dd")).toHaveText(["0", "2", "2", "0"]);
   await expect(canBalance(customerKhata)).toHaveText("0");
   await expect(customerKhata.getByRole("button", { name: "Record return" })).toHaveCount(0);
   await expect(customerKhata.getByRole("button", { name: "Record payment" })).toHaveCount(0);
@@ -508,8 +513,12 @@ test("switches supplier menus, groups cart items, and routes orders to each supp
   await page.getByRole("button", { name: "My khata" }).click();
   const customerKhata = page.getByRole("dialog", { name: "My khata" });
   await expect(customerKhata.locator("section:has(.khata-money-totals) h4")).toHaveText(["Blue Spring Water Depot", "Southside Water Supply"], { useInnerText: true });
-  await expect(customerKhata.locator("section:has(.khata-money-totals)").filter({ hasText: "Southside Water Supply" }).locator("dl dd").last()).toHaveText("₹35.00");
-  await expect(customerKhata.locator("section:has(.khata-money-totals)").filter({ hasText: "Blue Spring Water Depot" }).locator("dl dd").last()).toHaveText("₹42.00");
+  const southsideStatement = customerKhata.locator("section:has(.khata-money-totals)").filter({ hasText: "Southside Water Supply" });
+  const blueSpringStatement = customerKhata.locator("section:has(.khata-money-totals)").filter({ hasText: "Blue Spring Water Depot" });
+  await expect(southsideStatement.locator(".khata-money-totals dd").last()).toHaveText("₹35.00");
+  await expect(blueSpringStatement.locator(".khata-money-totals dd").last()).toHaveText("₹42.00");
+  await expect(southsideStatement.locator(".khata-can-totals dd").last()).toHaveText("1");
+  await expect(blueSpringStatement.locator(".khata-can-totals dd").last()).toHaveText("1");
 });
 
 test("offers provider sign-in when the appliance session has expired", async ({ page }) => {

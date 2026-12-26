@@ -159,36 +159,45 @@ export async function showKhata(opener, scope, canManage, order) {
   function render(statement) {
     const monthLabel = label.format(new Date(`${statement.month}-01T00:00:00Z`));
     content.replaceChildren(element("h4", monthLabel));
-    if (!statement.accounts.length && !statement.can_inventory?.length) content.append(element("p", "No Water Can khata activity for this period."));
-    for (const inventory of statement.can_inventory ?? []) {
+    const inventories = new Map((statement.can_inventory ?? []).map(inventory => [inventory.provider_id, inventory]));
+    const providers = new Map(statement.accounts.map(account => [account.provider_id, account.provider_name]));
+    for (const inventory of inventories.values()) {
+      if (!providers.has(inventory.provider_id)) providers.set(inventory.provider_id, inventory.provider_name);
+    }
+    if (!providers.size) content.append(element("p", "No Water Can khata activity for this period."));
+    for (const [providerID, providerName] of providers) {
       const card = element("section", undefined, { className: "panel" });
-      card.append(element("h4", scope ? "Can inventory" : `${inventory.provider_name || "Supplier"} · Can inventory`));
-      if (inventory.tracked) {
-        const rows = element("dl", undefined, { className: "khata-totals" });
+      card.append(element("h4", providerName || "Supplier"));
+      const accounts = statement.accounts.filter(account => account.provider_id === providerID);
+      for (const account of accounts) {
+        const display = amount => money(amount, account.currency);
+        const rows = element("dl", undefined, { className: "khata-totals khata-money-totals" });
+        for (const [name, value] of [
+          ["Cans delivered", String(account.cans)], ["Opening balance", display(account.opening_minor)],
+          ["Monthly demand", display(account.charges_minor)], ["Payments recorded", display(account.payments_minor)],
+          ["Balance due", display(account.balance_minor)]
+        ]) rows.append(element("dt", name), element("dd", value));
+        card.append(rows);
+      }
+      if (!accounts.length) card.append(element("p", "No monthly charges or outstanding payment balance."));
+
+      const inventory = inventories.get(providerID);
+      card.append(element("h5", "Can balance"));
+      if (inventory?.tracked) {
+        const rows = element("dl", undefined, { className: "khata-totals khata-can-totals" });
         for (const [name, value] of [["Opening cans", inventory.opening_cans], ["Delivered this month", inventory.delivered_cans],
-          ["Empties returned", inventory.returned_cans], ["Cans with customer", inventory.cans_with_customer]]) {
+          ["Empty cans returned", inventory.returned_cans], ["Cans with customer", inventory.cans_with_customer]]) {
           rows.append(element("dt", name), element("dd", String(value)));
         }
         card.append(rows);
       } else card.append(element("p", "Can inventory tracking has not started."));
-      if (scope && canManage && statement.month === statement.current_month && (!inventory.tracked || inventory.cans_with_customer > 0)) {
-        canReturnForm(card, inventory, statement.month);
+      if (scope && canManage && statement.month === statement.current_month) {
+        for (const account of accounts) {
+          if (account.balance_minor > 0) paymentForm(card, scope, account, statement.month);
+        }
       }
-      content.append(card);
-    }
-    for (const account of statement.accounts) {
-      const card = element("section", undefined, { className: "panel" });
-      const display = amount => money(amount, account.currency);
-      const rows = element("dl", undefined, { className: "khata-totals khata-money-totals" });
-      for (const [name, value] of [
-        ["Cans delivered", String(account.cans)], ["Opening balance", display(account.opening_minor)],
-        ["Monthly total", display(account.charges_minor)], ["Payments recorded", display(account.payments_minor)],
-        ["Balance due", display(account.balance_minor)]
-      ]) rows.append(element("dt", name), element("dd", value));
-      if (!scope) card.append(element("h4", account.provider_name || "Supplier"));
-      card.append(rows);
-      if (canManage && statement.month === statement.current_month && account.balance_minor > 0) {
-        paymentForm(card, scope, account, statement.month);
+      if (inventory && scope && canManage && statement.month === statement.current_month && (!inventory.tracked || inventory.cans_with_customer > 0)) {
+        canReturnForm(card, inventory, statement.month);
       }
       content.append(card);
     }

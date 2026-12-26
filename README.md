@@ -39,8 +39,8 @@ amount. Completed, declined, and cancelled orders keep their recorded amounts.
   none). Enter the opening count already with an existing customer only when
   starting tracking. The confirmation shows how many cans remain with that
   customer after the exchange.
-- The **Can inventory** section of khata shows opening cans, deliveries,
-  returns and the remaining count. This balance carries across months for
+- Each supplier's monthly khata shows the demand and the **Can balance**,
+  including opening cans, deliveries, returns and the remaining count. This balance carries across months for
   each supplier and customer, regardless of payment currency. Provider admins
   can record returns separately when no delivery is taking place. Older
   deliveries have unknown returns and are excluded from the inventory totals.
