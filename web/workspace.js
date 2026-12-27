@@ -1,3 +1,5 @@
+import { appendNumberField } from "./workspace-header/number-field.js";
+
 let fixture;
 
 export function configure(api) {
@@ -16,6 +18,7 @@ export function link(label, href, className = "") {
 
 export function field(parent, label, tag, properties = {}) {
   const control = element(tag, undefined, properties);
+  if (tag === "input" && control.type === "number") return appendNumberField(parent, label, control);
   const wrapper = element("label", label);
   wrapper.append(control);
   parent.append(wrapper);

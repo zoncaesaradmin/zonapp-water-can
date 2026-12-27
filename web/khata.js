@@ -10,7 +10,7 @@ export function confirmDelivery(order, opener, saveDelivery, fallback) {
   const form = element("form");
   form.append(element("p", "Enter the final quantity delivered for each item. Enter 0 for any undelivered item."));
   const counts = order.lines.map(line => field(form, `${line.offering_name} (${line.quantity} ordered)`, "input", {
-    type: "number", required: true, step: "1", min: "0", max: maxWaterDeliveryQuantity
+    type: "number", required: true, step: "1", min: "0", max: maxWaterDeliveryQuantity, value: String(line.quantity)
   }));
   const tracking = order.can_balance?.tracked ?? false;
   const opening = tracking ? null : field(form, "Cans already with customer (opening count)", "input", {
@@ -18,30 +18,33 @@ export function confirmDelivery(order, opener, saveDelivery, fallback) {
   });
   if (tracking) form.append(element("p", `Cans already with customer: ${order.can_balance.cans_with_customer}`));
   const returned = field(form, "Empty cans returned", "input", { type: "number", required: true, step: "1", min: "0", max: "50000" });
-  const same = element("button", "Same as delivered", { type: "button", className: "secondary" });
   const projected = element("output", undefined, { hidden: true });
-  form.append(same, projected);
+  form.append(projected);
   const charge = element("output", undefined, { hidden: true });
   const problem = element("p", undefined, { role: "alert" });
   const save = element("button", "Confirm delivery", { type: "submit" });
   form.append(charge, save, problem);
   const deliveredCans = () => counts.reduce((total, input) => total + input.valueAsNumber, 0);
   const heldCans = () => tracking ? order.can_balance.cans_with_customer : opening.valueAsNumber;
+  let returnedEdited = false;
   function updateTotals() {
+    const complete = counts.every(input => input.validity.valid);
     const amount = counts.reduce((total, input, index) => total + input.valueAsNumber * order.lines[index].unit_price_minor, 0);
-    charge.hidden = !counts.every(input => input.validity.valid) || !Number.isSafeInteger(amount);
+    charge.hidden = !complete || !Number.isSafeInteger(amount);
     if (!charge.hidden) charge.textContent = `Final delivery charge ${money(amount, order.currency)}`;
-    const held = heldCans(), delivered = deliveredCans(), empty = returned.valueAsNumber;
+    const held = heldCans(), delivered = deliveredCans();
+    if (!returnedEdited) returned.value = complete ? String(delivered) : "";
+    const empty = returned.valueAsNumber;
     returned.max = String(Number.isFinite(held + delivered) ? Math.min(50000, held + delivered) : 50000);
-    projected.hidden = !Number.isSafeInteger(held + delivered - empty) || !returned.validity.valid || (opening && !opening.validity.valid);
+    projected.hidden = !complete || !Number.isSafeInteger(held + delivered - empty) || !returned.validity.valid || (opening && !opening.validity.valid);
     if (!projected.hidden) projected.textContent = `Cans with customer after delivery: ${held + delivered - empty}`;
     problem.textContent = "";
   }
-  form.addEventListener("input", updateTotals);
-  same.onclick = () => {
-    if (Number.isSafeInteger(deliveredCans())) returned.value = String(deliveredCans());
+  form.addEventListener("input", event => {
+    if (event.target === returned) returnedEdited = true;
     updateTotals();
-  };
+  });
+  updateTotals();
   dialog.append(form);
   counts[0]?.focus();
   const close = dialog.querySelector(".dialog-header button");
