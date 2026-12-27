@@ -181,6 +181,9 @@ export async function showKhata(opener, scope, canManage, order) {
           ["Balance due", display(account.balance_minor)]
         ]) rows.append(element("dt", name), element("dd", value));
         card.append(rows);
+        if(statement.payments_enabled && !scope && account.currency === "INR" && account.balance_minor>0 && statement.month===statement.current_month){
+          const pay=element("button","Pay now",{type:"button"});pay.onclick=()=>run(pay,async()=>{const context=await request(customerPath+"/payment-context","POST",{provider_id:account.provider_id,currency:account.currency});location.assign(`/app/payments?context_id=${encodeURIComponent(context.id)}`);},problem);card.append(pay);
+        }
       }
       if (!accounts.length) card.append(element("p", "No monthly charges or outstanding payment balance."));
 
@@ -196,7 +199,8 @@ export async function showKhata(opener, scope, canManage, order) {
       } else card.append(element("p", "Can inventory tracking has not started."));
       if (scope && canManage && statement.month === statement.current_month) {
         for (const account of accounts) {
-          if (account.balance_minor > 0) paymentForm(card, scope, account, statement.month);
+          if(account.currency==="INR" && statement.payments_enabled){const pay=element("button","Record or confirm payment",{type:"button"});pay.onclick=()=>run(pay,async()=>{const context=await request(providerPath+"/payment-context","POST",{provider_id:account.provider_id,order_id:scope.order_id});location.assign(`/provider/payments?${new URLSearchParams({provider_id:account.provider_id,context_id:context.id})}`);},problem);card.append(pay);}
+          else if (account.balance_minor > 0) paymentForm(card, scope, account, statement.month);
         }
       }
       if (inventory && scope && canManage && statement.month === statement.current_month && (!inventory.tracked || inventory.cans_with_customer > 0)) {
