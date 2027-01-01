@@ -178,7 +178,13 @@ test("shows a Zonity rate and signed customer adjustment in the menu and cart", 
   ]);
   await dialog.getByRole("button", { name: /Lakeview Residency/ }).click();
   await expect(dialog.getByText(/Supplier default is ₹50.00/)).toBeVisible();
-  await dialog.getByRole("spinbutton", { name: "Price per can (INR)" }).fill("54");
+  const price = dialog.getByRole("spinbutton", { name: "Price per can (INR)" });
+  await price.fill("53.25");
+  await dialog.getByRole("button", { name: "Increase Price per can (INR)" }).click();
+  await expect(price).toHaveValue("54.25");
+  await price.press("ArrowDown");
+  await expect(price).toHaveValue("53.25");
+  await price.fill("54");
   await dialog.getByRole("button", { name: "Save rate" }).click();
   await expect(dialog).toHaveCount(0);
 

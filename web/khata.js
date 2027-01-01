@@ -270,7 +270,7 @@ export async function showKhata(opener, scope, canManage, order) {
     const form = element("form", undefined, { noValidate: true });
     const scale = currencyScale(account.currency);
     const amount = field(form, `Payment amount (${account.currency})`, "input", {
-      type: "number", required: true, min: "0", max: account.balance_minor / scale, step: "1"
+      type: "number", required: true, min: "0", max: account.balance_minor / scale, step: 1 / scale
     });
     const reference = field(form, "Payment reference (optional)", "input", { maxLength: 120 });
     const save = element("button", "Record payment", { type: "submit" });

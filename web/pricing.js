@@ -14,16 +14,10 @@ function renderRate(target, price, key, customer) {
   const dialog = target.closest("dialog");
   const scale = currencyScale(price.currency);
   const value = field(form, `${customer ? "Adjustment per can" : "Price per can"} (${price.currency})`, "input", {
-    type: "number", step: customer ? 1 : 1 / scale, required: true,
+    type: "number", step: 1 / scale, required: true,
     value: price.amount_minor == null && !customer ? "" : (price.amount_minor ?? 0) / scale
   });
-  if (customer) {
-    value.defaultValue = value.value;
-    value.oninput = () => {
-      // Use the edited amount as the step base so each step keeps its fractional part.
-      value.defaultValue = value.value;
-    };
-  } else {
+  if (!customer) {
     value.min = "0";
   }
   const help = customer
